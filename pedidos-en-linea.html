@@ -146,7 +146,7 @@ const MSG={labels_disabled:'La generación de guías no está habilitada.',label
  shipment_in_progress:'Hay una generación de guía en curso; espera unos minutos.',pickup_provider_rejected:'La paquetería rechazó la recolección',
  invalid_pickup_window:'El horario debe ser futuro, dentro de 10 días y de al menos 2 horas.',label_not_ready:'Primero genera la guía.',operation_reused:'Esta operación ya se registró con otros datos.',
  rate_expired:'Esa tarifa ya venció: vuelve a consultar las paqueterías.',invalid_tracking:'Revisa el número de rastreo (solo letras, números y guiones).',
- link_needs_carrier:'No encontré esa guía en tus envíos recientes de Skydropx: elige la paquetería y vuelve a vincular.',label_already_ready:'Este pedido ya tiene otra guía vinculada.'};
+ link_needs_carrier:'No encontré esa guía en tus envíos recientes de Skydropx: elige la paquetería y vuelve a vincular.',label_already_ready:'Este pedido ya tiene otra guía vinculada.',previous_label_active:'El primer intento sí generó una guía en Skydropx; cancélala allá o vincula ese número'};
 async function call(path,body){const u=auth.currentUser;if(!u)throw Error('Inicia sesión');
  const r=await fetch(WEB+path,{method:body?'POST':'GET',cache:'no-store',headers:{Authorization:'Bearer '+await u.getIdToken(),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
  const d=await r.json().catch(()=>({}));if(!r.ok){const e=Error((MSG[d.error]||d.error||('Error '+r.status))+(d.detail?': '+d.detail:''));Object.assign(e,d);throw e}return d}

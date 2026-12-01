@@ -196,10 +196,12 @@ async function linkLabel({db, shipping, identity, body, now = Date.now()}) {
     throw err(409, 'label_already_ready');
   }
   if (['creating', 'processing', 'uncertain'].includes(p0.shipment?.state) && p0.shipment?.id) {
-    // Si Skydropx ya marcó ese intento con error (p. ej. «no tiene cobertura»), no está en curso: se puede vincular otra guía.
+    // El intento anterior solo bloquea si es reciente (< 10 min) y sigue vivo, o si Skydropx sí le asignó rastreo (guía real).
     let prev = null; try { prev = await shipping.getShipment(p0.shipment.id); } catch (_e) { prev = null; }
-    const dead = prev && (['error', 'cancelled', 'canceled'].includes(prev.workflowStatus) || prev.errorMessage) && !prev.packages.some(x => x.trackingNumber);
-    if (!dead) throw err(409, 'shipment_in_progress');
+    const prevTracking = prev && (prev.masterTrackingNumber || prev.packages.find(x => x.trackingNumber)?.trackingNumber);
+    if (prevTracking && prevTracking !== tracking) throw err(409, 'previous_label_active', {detail: prevTracking});
+    const dead = prev && (['error', 'cancelled', 'canceled', 'failed'].includes(String(prev.workflowStatus).toLowerCase()) || prev.errorMessage);
+    if (!prevTracking && !dead && now - (p0.shipment.startedAt || 0) < 10 * 60000) throw err(409, 'shipment_in_progress');
   }
   await audit(db, operationId, {action: 'link_label', purchaseId, actor, trackingNumber: tracking, createdAt: now});
   let found = null;
