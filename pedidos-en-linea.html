@@ -305,6 +305,7 @@ function card(p){
    h('div',null,h('h4',null,'Cliente y entrega'),h('p',null,h('strong',null,`${a.firstName||''} ${a.lastName||''}`)),h('p',{class:'meta'},`${a.phone||''} · ${a.email||''}`),h('p',{class:'meta'},addr),a.references&&h('p',{class:'meta'},'Ref: '+a.references)),
    h('div',null,h('h4',null,'Frascos'),p.items.map(i=>h('div',null,h('p',null,`${i.qty} × ${i.brand} · ${i.name} · ${i.size} ml`),i.gift&&h('p',{class:'gift'},'🎁 Regalo'+(i.giftText?': '+i.giftText:'')))),h('p',{class:'meta'},'Pedido admin #'+(p.adminOrderIds||[]).join(', #'))),
    h('div',null,h('h4',null,'Pago y envío'),h('p',null,h('strong',null,money(p.totalCents))),h('p',{class:'meta'},`Envío ${money(p.shippingCents)} · ${p.shippingChoice?.carrier||''} ${p.shippingChoice?.service||''}`),
+    p.emails&&h('p',{class:'meta'},`✉ Confirmación: ${p.emails.paidSentAt?'enviada '+when(p.emails.paidSentAt):'pendiente'}`+(s?.state==='label_ready'?` · Rastreo al cliente: ${p.emails.shippedSentAt?'enviado '+when(p.emails.shippedSentAt):'pendiente (sale en máx. 5 min)'}`:'')),
      p.discountCents>0&&h('p',{class:'meta'},`${p.coupon?.kind==='gift'?'🎁 Saldo de regalo':'🎟️ Cupón'} ${p.coupon?.code||''}: −${money(p.discountCents)}`),
      s?.trackingNumber&&h('p',{class:'meta'},`Rastreo ${s.trackingNumber}`))),
   h('div',{class:'next'},h('div',{class:'hint'},hint),h('div',{class:'acts'},labelLinks,primary,menu)));

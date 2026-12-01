@@ -42,7 +42,8 @@ async function overview({db, identity}) {
         items: p.items.map(i => ({id: i.id, name: i.name, brand: i.brand, size: i.size, qty: i.qty, gift: i.gift, giftText: i.giftText})),
         address: p.address, shippingChoice: p.shipping, reservation: p.reservation?.state || null,
         shipment: p.shipment || null, pickup: p.pickup || null, refund: p.refund || null,
-        discountCents: p.discountCents || 0, coupon: p.coupon ? {code: p.coupon.code, kind: p.coupon.kind} : null};
+        discountCents: p.discountCents || 0, coupon: p.coupon ? {code: p.coupon.code, kind: p.coupon.kind} : null,
+        emails: {paidSentAt: p.emails?.paidSentAt || null, shippedSentAt: p.emails?.shippedSentAt || null}};
     }),
     alerts: alerts.docs.map(d => d.data()).sort((a, b) => b.lastAt - a.lastAt)};
 }
