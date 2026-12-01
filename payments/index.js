@@ -173,7 +173,7 @@ exports.maintenance = onSchedule({region: REGION, schedule: 'every 5 minutes', t
   try { report.reconcile = await maintenance.reconcileOpenPurchases({db, mp: await mpClient(), now}); } catch (e) { report.reconcileError = e.message; }
   try { report.gifts = await gifts.maintainGifts({db, mp: await mpClient(), now}); } catch (e) { report.giftsError = e.message; }
   const giftMail = kind => async (task, {db: d, now: n, mailerFactory: mf}) => { if (mf) await sendGiftEmail({db: d, mailerFactory: mf, kind, giftId: task.giftId, now: n}); };
-  try { report.outbox = await maintenance.processOutbox({db, now, handlers: {purchase_paid: maintenance.purchasePaidHandler, label_ready: maintenance.labelReadyHandler,
+  try { report.outbox = await maintenance.processOutbox({db, now, handlers: {purchase_paid: maintenance.purchasePaidHandler, label_ready: maintenance.labelReadyHandler, tracking_update: maintenance.trackingUpdateHandler,
     gift_paid: giftMail('paid'), gift_deliver: giftMail('deliver'), mailerFactory}}); } catch (e) { report.outboxError = e.message; }
   try { report.tracking = await maintenance.refreshTracking({db, shipping: shipping(), now}); } catch (e) { report.trackingError = e.message; }
   try { report.integrity = await maintenance.verifyIntegrity({db, now}); } catch (e) { report.integrityError = e.message; }

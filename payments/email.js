@@ -48,6 +48,35 @@ function shippedEmail(p) {
     text: `Tu pedido ${folio(p)} va en camino. ${s.carrier} · rastreo ${s.trackingNumber}${url ? ' · ' + url : ''}`};
 }
 
+// Seguimiento: un correo por etapa (en camino, en reparto, en sucursal, entregado, problema). Copia a INSTINTO (copyTo).
+const TRACK_STAGES = {
+  transit: ['Tu pedido va en camino', 'La paquetería ya tiene tu paquete y está en tránsito hacia tu ciudad.'],
+  out: ['Tu pedido llega hoy', 'Tu paquete salió a reparto: hoy debería llegar a tu dirección. Procura que haya alguien para recibirlo.'],
+  branch: ['Tu pedido está en sucursal', 'Tu paquete está en una sucursal de la paquetería. Si no te lo entregan a domicilio, puedes recogerlo ahí con una identificación y tu número de rastreo.'],
+  delivered: ['Tu pedido fue entregado', '¡Tu fragancia ya está contigo! Gracias por elegir INSTINTO. Nos encantará saber qué te pareció: responde a este correo cuando la pruebes.'],
+  problem: ['Hubo un inconveniente con tu entrega', 'La paquetería reportó un inconveniente al entregar tu paquete. Responde a este correo o escríbenos para resolverlo cuanto antes.']};
+function trackingEmail(p, stage) {
+  const [title, body] = TRACK_STAGES[stage], s = p.shipment, a = p.address;
+  const url = s.packages?.find(x => x.trackingUrl)?.trackingUrl || '';
+  const html = layout(title, `<p style="font-size:14px;line-height:1.6">Hola ${esc(a.firstName)}, ${esc(body)}</p>
+    <p style="font-size:14px;line-height:1.8">Pedido <strong>${folio(p)}</strong><br>Paquetería: <strong>${esc(s.carrier)}</strong> · Rastreo: <strong>${esc(s.trackingNumber)}</strong>${s.trackingDetail ? `<br><span style="color:#756f64;font-size:12px">Último estatus: ${esc(s.trackingDetail)}</span>` : ''}</p>
+    ${url ? `<p><a href="${esc(url)}" style="display:inline-block;background:#12120f;color:#fff;padding:12px 18px;text-decoration:none;font-size:13px;letter-spacing:.08em">RASTREAR MI ENVÍO</a></p>` : ''}`);
+  return {to: a.email, subject: `INSTINTO · ${title} · pedido ${folio(p)}`, html,
+    text: `Hola ${a.firstName}, ${body} Pedido ${folio(p)} · ${s.carrier} · rastreo ${s.trackingNumber}${url ? ' · ' + url : ''}`};
+}
+async function sendTrackingEmail({db, mailerFactory, purchaseId, stage, now = Date.now()}) {
+  if (!TRACK_STAGES[stage]) throw Error('invalid_stage');
+  const runtime = (await db.doc('instinto_private/runtime').get()).data() || {};
+  if (runtime.emails?.enabled !== true) return 'disabled';
+  const ref = db.doc('instinto_web_purchases/' + purchaseId), p = (await ref.get()).data();
+  if (!p || p.state !== 'paid' || p.shipment?.state !== 'label_ready') return 'skipped';
+  const key = 'track_' + stage + 'SentAt';
+  if (p.emails?.[key]) return 'already_sent';
+  const info = await mailerFactory().send(trackingEmail(p, stage), {bcc: runtime.emails.copyTo || undefined});
+  await ref.update({['emails.' + key]: now, ['emails.track_' + stage + 'MessageId']: info.messageId});
+  return 'sent';
+}
+
 function createMailer({smtp, transportFactory}) {
   if (!smtp || !smtp.host || !smtp.user || !smtp.pass || !smtp.from) throw Error('smtp_not_configured');
   const transport = (transportFactory || (o => require('nodemailer').createTransport(o)))({
@@ -113,4 +142,4 @@ async function sendGiftEmail({db, mailerFactory, kind, giftId, now = Date.now()}
   const info = await mailerFactory().send(giftDeliverEmail(g), {bcc: runtime.emails.copyTo || undefined});
   await ref.update({delivered: {at: now, email: g.to.email, messageId: info.messageId}}); return 'sent';
 }
-module.exports = {paidEmail, shippedEmail, createMailer, sendPurchaseEmail, giftPaidEmail, giftDeliverEmail, sendGiftEmail};
+module.exports = {trackingEmail, sendTrackingEmail, TRACK_STAGES, paidEmail, shippedEmail, createMailer, sendPurchaseEmail, giftPaidEmail, giftDeliverEmail, sendGiftEmail};

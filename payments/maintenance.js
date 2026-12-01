@@ -121,16 +121,25 @@ async function labelReadyHandler(task, {db, now, mailerFactory}) {
   if (mailerFactory) await sendPurchaseEmail({db, mailerFactory, kind: 'shipped', purchaseId: task.purchaseId, now});
 }
 
+const TRACK_STAGE_OF = {picked_up: 'transit', in_transit: 'transit', last_mile: 'out', delivered_to_branch: 'branch', delivered: 'delivered',
+  delivery_attempt: 'problem', exception: 'problem', retained: 'problem', in_return: 'problem'};
+async function trackingUpdateHandler(task, {db, now, mailerFactory}) {
+  if (mailerFactory) await require('./email').sendTrackingEmail({db, mailerFactory, purchaseId: task.purchaseId, stage: task.stage, now});
+}
 async function refreshTracking({db, shipping, now = Date.now(), limit = 20}) {
   const snap = await db.collection('instinto_web_purchases').where('shipment.state', '==', 'label_ready').limit(limit).get();
   let updated = 0;
   for (const doc of snap.docs) {
     const s = doc.data().shipment;
-    if (s.trackingStatus === 'delivered' || (s.trackingCheckedAt || 0) > now - 3 * 3600000) continue;
+    if (s.trackingStatus === 'delivered' || (s.trackingCheckedAt || 0) > now - 90 * 60000) continue;
     try {
       const t = await shipping.tracking(s.trackingNumber, s.carrier);
       await doc.ref.update({'shipment.trackingStatus': t.status || s.trackingStatus || null, 'shipment.trackingDetail': t.description || '',
         'shipment.trackingCheckedAt': now});
+      // Correo de seguimiento al cliente (copia a INSTINTO) solo cuando cambia de etapa; uno por etapa.
+      const stage = TRACK_STAGE_OF[t.status];
+      if (stage && t.status !== s.trackingStatus)
+        await db.doc(`instinto_web_outbox/track_${doc.id}_${stage}`).create({type: 'tracking_update', purchaseId: doc.id, stage, state: 'pending', createdAt: now}).catch(() => {});
       if (['exception', 'in_return', 'retained', 'destroyed', 'delivery_attempt'].includes(t.status))
         await alert(db, 'tracking_' + doc.id, {type: 'shipping_exception', purchaseId: doc.id, status: t.status, detail: t.description}, now);
       updated++;
@@ -163,4 +172,4 @@ async function verifyIntegrity({db, now = Date.now()}) {
   return {checked: snap.size, issues: issues.length};
 }
 
-module.exports = {alert, reconcileOpenPurchases, releaseReservation, processOutbox, purchasePaidHandler, labelReadyHandler, refreshTracking, verifyIntegrity};
+module.exports = {alert, reconcileOpenPurchases, releaseReservation, processOutbox, purchasePaidHandler, labelReadyHandler, trackingUpdateHandler, refreshTracking, verifyIntegrity};
