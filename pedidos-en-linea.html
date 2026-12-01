@@ -144,7 +144,9 @@ const MSG={labels_disabled:'La generación de guías no está habilitada.',label
  refund_failed:'Mercado Pago no confirmó el reembolso.',already_in_transit_handle_return:'El paquete ya está en tránsito: gestiona una devolución.',forbidden:'Cuenta no autorizada.',
  invalid_session:'Tu sesión venció. Vuelve a iniciar sesión.',reason_required:'Escribe el motivo (mínimo 5 caracteres).',label_provider_rejected:'Skydropx rechazó la guía',
  shipment_in_progress:'Hay una generación de guía en curso; espera unos minutos.',pickup_provider_rejected:'La paquetería rechazó la recolección',
- invalid_pickup_window:'El horario debe ser futuro, dentro de 10 días y de al menos 2 horas.',label_not_ready:'Primero genera la guía.',operation_reused:'Esta operación ya se registró con otros datos.'};
+ invalid_pickup_window:'El horario debe ser futuro, dentro de 10 días y de al menos 2 horas.',label_not_ready:'Primero genera la guía.',operation_reused:'Esta operación ya se registró con otros datos.',
+ rate_expired:'Esa tarifa ya venció: vuelve a consultar las paqueterías.',invalid_tracking:'Revisa el número de rastreo (solo letras, números y guiones).',
+ link_needs_carrier:'No encontré esa guía en tus envíos recientes de Skydropx: elige la paquetería y vuelve a vincular.',label_already_ready:'Este pedido ya tiene otra guía vinculada.'};
 async function call(path,body){const u=auth.currentUser;if(!u)throw Error('Inicia sesión');
  const r=await fetch(WEB+path,{method:body?'POST':'GET',cache:'no-store',headers:{Authorization:'Bearer '+await u.getIdToken(),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
  const d=await r.json().catch(()=>({}));if(!r.ok){const e=Error((MSG[d.error]||d.error||('Error '+r.status))+(d.detail?': '+d.detail:''));Object.assign(e,d);throw e}return d}
@@ -262,9 +264,12 @@ function card(p){
  // Siguiente paso (botón principal) según la etapa
  let hint='',primary=null;
  if(st==='enviar'){hint=s?.state==='failed'?`Último intento rechazado: ${s.providerDetail||s.error||''}`:`Genera la guía de ${p.shippingChoice?.carrier||'la paquetería'} (${units} caja${units===1?'':'s'}).`;
-   primary=h('button',{class:'btn gold',type:'button',onclick:e=>labelDialog(p,e.target)},'Generar guía')}
+   primary=s?.state==='failed'
+    ?h('span',{style:'display:flex;gap:6px;flex-wrap:wrap'},h('button',{class:'btn gold',type:'button',onclick:()=>altDialog(p)},'Elegir otra paquetería'),h('button',{class:'btn ghost',type:'button',onclick:()=>linkDialog(p)},'Ya la hice en Skydropx'))
+    :h('button',{class:'btn gold',type:'button',onclick:e=>labelDialog(p,e.target)},'Generar guía')}
  else if(st==='recolectar'){
-   if(pk?.state==='scheduled'){hint=`Recolección programada ${fmtDate(pk.date)} de ${pk.from} a ${pk.to}. Ten la caja lista con la guía pegada.`;}
+   if(s?.linked==='manual'||/sin recolecci/i.test(s?.service||'')){hint=`Guía ${s.trackingNumber} (${s.carrier}) vinculada. Pégala en la caja y llévala a una sucursal de la paquetería, o programa la recolección en Skydropx si tu servicio la incluye.`}
+   else if(pk?.state==='scheduled'){hint=`Recolección programada ${fmtDate(pk.date)} de ${pk.from} a ${pk.to}. Ten la caja lista con la guía pegada.`;}
    else{hint=pk?.state==='failed'?`La paquetería rechazó la recolección: ${pk.providerDetail||pk.error||''}`:'Imprime y pega la guía. Programa la recolección o llévalo a sucursal.';
      primary=h('button',{class:'btn gold',type:'button',onclick:e=>pickupDialog(p,e.target)},'Programar recolección')}}
  else if(st==='camino')hint=`${TRACK[s?.trackingStatus]||'En tránsito'}${s?.trackingDetail?' · '+s.trackingDetail:''}`;
@@ -286,6 +291,8 @@ function card(p){
    wa&&h('a',{href:wa,target:'_blank',rel:'noopener'},'💬 WhatsApp al cliente'),
    h('button',{type:'button',onclick:()=>copy(`${a.firstName} ${a.lastName}\n${addr}\nTel. ${a.phone}${a.references?'\nRef: '+a.references:''}`,'Dirección copiada')},'📋 Copiar dirección'),
    s?.trackingNumber&&h('button',{type:'button',onclick:()=>copy(s.trackingNumber,'Rastreo copiado')},'📋 Copiar rastreo'),
+   (st==='enviar'||s?.state==='uncertain')&&h('button',{type:'button',onclick:()=>altDialog(p)},'🚚 Elegir otra paquetería'),
+   (st==='enviar'||s?.state==='uncertain')&&h('button',{type:'button',onclick:()=>linkDialog(p)},'🔗 Vincular guía hecha en Skydropx'),
    trackUrl&&h('a',{href:trackUrl,target:'_blank',rel:'noopener'},'🔎 Rastrear en la paquetería'),
    st==='recolectar'&&pk?.state==='scheduled'&&h('button',{type:'button',onclick:e=>pickupDialog(p,e.target)},'📅 Reprogramar recolección'),
    s?.state==='label_ready'&&!IN_TRANSIT.has(s.trackingStatus)&&s.trackingStatus!=='delivered'&&h('button',{class:'danger',type:'button',onclick:e=>cancelLabelDialog(p,e.target)},'Cancelar guía'),
@@ -318,6 +325,33 @@ function labelDialog(p,btn,accept=false){
    e.target.disabled=true;e.target.textContent='Generando…';
    try{const d=await call('/label',{purchaseId:p.id,operationId:opFor('l'+p.id),acceptCostDifference:accept});closeDlg();toast(d.outcome==='processing'?'Skydropx está generando la guía; actualiza en un minuto.':'✓ Guía generada');load(true)}
    catch(err){if(err.error==='cost_difference'){closeDlg();costDialog(p,err)}else{dlgError(err.message);e.target.disabled=false;e.target.textContent='Reintentar'}}}},'Comprar guía'))]);
+}
+// Otra paquetería: recotiza y compra la guía con la opción elegida (útil si la original «no tiene cobertura»).
+async function altDialog(p){
+ openDialog(()=>[h('h3',null,'Elegir otra paquetería'),h('p',{class:'meta',id:'altInfo'},'Consultando paqueterías disponibles para esta dirección…'),h('div',{id:'altList'}),h('div',{class:'err',id:'dlgErr'}),
+  h('div',{class:'foot'},h('button',{class:'btn ghost',type:'button',onclick:closeDlg},'Cancelar'))]);
+ try{const d=await call('/label/options',{purchaseId:p.id});
+  $('altInfo').textContent=`Se comprará una guía REAL con cargo a tus créditos. El cliente pagó ${money(d.paidCents)} de envío. La guía y el rastreo le llegan al cliente por correo automáticamente.`;
+  $('altList').replaceChildren(...(d.rates.length?d.rates.map(r=>{const same=r.carrier===d.original.carrier&&r.service===d.original.service;
+   return h('div',{class:'opt',style:'display:flex;justify-content:space-between;align-items:center;gap:10px'},
+    h('div',null,h('strong',null,`${r.carrier} · ${r.service}`),h('div',{class:'meta'},`${r.days!=null?r.days+' día(s) · ':''}${money(r.totalCents)}${r.totalCents>d.paidCents?' · '+money(r.totalCents-d.paidCents)+' más de lo cobrado':''}${same?' · la que falló':''}${/sin recolecci/i.test(r.service)?' · llevas tú la caja a sucursal':''}`)),
+    h('button',{class:'btn gold sm',type:'button',onclick:async e=>{e.target.disabled=true;e.target.textContent='Generando…';
+     try{const x=await call('/label',{purchaseId:p.id,operationId:opFor('l'+p.id+r.id),rateId:r.id,acceptCostDifference:true});closeDlg();toast(x.outcome==='processing'?'Skydropx está generando la guía; actualiza en un minuto.':'✓ Guía generada con '+r.carrier);load(true)}
+     catch(err){dlgError(err.message);e.target.disabled=false;e.target.textContent='Reintentar'}}},'Comprar'))}):[h('p',null,'Ninguna paquetería tiene cobertura para esta dirección. Confirma el CP con el cliente.')]))}
+ catch(err){dlgError(err.message)}}
+// Vincular una guía creada directamente en Skydropx: no compra nada; avanza el pedido y avisa al cliente.
+function linkDialog(p){
+ const CAR=['paquetexpress','estafeta','fedex','dhl','redpack','ups','sendex','jtexpress','ampm','99minutos','quiken','tresguerras','carssa'];
+ openDialog(()=>[h('h3',null,'Vincular guía hecha en Skydropx'),h('p',null,'Úsalo si generaste o duplicaste la guía directamente en Skydropx. No se compra nada: el pedido pasa a «Por recolectar», al cliente le llega el correo con su número de rastreo y el seguimiento se actualiza solo.'),
+  h('label',{for:'lkTrack'},'Número de rastreo'),h('input',{id:'lkTrack',placeholder:'Ej. 221259474414',autocomplete:'off'}),
+  h('label',{for:'lkCar'},'Paquetería'),h('select',{id:'lkCar'},CAR.map(c=>h('option',{value:c,selected:(p.shippingChoice?.carrier||'').toLowerCase().includes(c)||null},c[0].toUpperCase()+c.slice(1)))),
+  h('p',{class:'meta'},'Primero la busco en tus envíos de Skydropx para traer también la etiqueta; si no la encuentro, se vincula con la paquetería que elijas.'),
+  h('div',{class:'err',id:'dlgErr'}),
+  h('div',{class:'foot'},h('button',{class:'btn ghost',type:'button',onclick:closeDlg},'Cancelar'),h('button',{class:'btn gold',type:'button',onclick:async e=>{
+   e.target.disabled=true;e.target.textContent='Vinculando…';
+   try{const d=await call('/label/link',{purchaseId:p.id,operationId:opFor('k'+p.id+$('lkTrack').value.trim()),trackingNumber:$('lkTrack').value,carrier:$('lkCar').value});
+    closeDlg();toast(d.shipment?.linked==='skydropx'?'✓ Guía encontrada en Skydropx y vinculada':'✓ Guía vinculada');load(true)}
+   catch(err){dlgError(err.message);e.target.disabled=false;e.target.textContent='Vincular'}}},'Vincular'))]);
 }
 function costDialog(p,err){openDialog(()=>[h('h3',null,'El costo de la guía cambió'),h('p',null,`Cobrado al cliente: ${money(err.paidCents)} · Costo actual: ${money(err.currentCents)}.`),
  h('div',{class:'foot'},h('button',{class:'btn ghost',type:'button',onclick:closeDlg},'No generar'),h('button',{class:'btn gold',type:'button',onclick:()=>{closeDlg();labelDialog(p,null,true)}},'Generar de todos modos'))])}

@@ -61,6 +61,14 @@ async function createLabel({db, shipping, identity, body, now = Date.now()}) {
   const actor = actorOf(identity);
   const {purchaseId, operationId, acceptCostDifference} = body || {};
   if (!PID.test(String(purchaseId)) || !OP.test(String(operationId))) throw err(400, 'invalid_request');
+  // Opcional: otra paquetería elegida en «Elegir otra paquetería» (tarifa de una recotización reciente de este pedido).
+  const altRateId = body?.rateId ? String(body.rateId) : null;
+  let altRate = null;
+  if (altRateId) {
+    const lq = (await db.doc('instinto_web_label_quotes/' + purchaseId).get()).data();
+    altRate = lq && now - lq.createdAt < 23 * 3600000 ? (lq.rates || []).find(r => r.id === altRateId) : null;
+    if (!altRate) throw err(409, 'rate_expired');
+  }
   const runtime = (await db.doc('instinto_private/runtime').get()).data();
   let labels, config;
   try { labels = shippingLabelConfig(runtime); config = checkoutConfig(runtime); } catch (e) { throw err(503, e.message === 'labels_disabled' ? 'labels_disabled' : 'labels_not_configured'); }
@@ -86,8 +94,8 @@ async function createLabel({db, shipping, identity, body, now = Date.now()}) {
   try {
     if (!shipmentId) {
       // Las tarifas de Skydropx valen 24 h; si venció se recotiza el mismo transportista/servicio.
-      let rateId = p.shipping.rateId, costCents = p.shippingCents;
-      const quoteDoc = (await db.doc('instinto_web_quotes/' + p.shipping.quotationId).get()).data();
+      let rateId = altRate ? altRate.id : p.shipping.rateId, costCents = altRate ? altRate.totalCents : p.shippingCents;
+      const quoteDoc = altRate ? {createdAt: now} : (await db.doc('instinto_web_quotes/' + p.shipping.quotationId).get()).data();
       if (!quoteDoc || now - quoteDoc.createdAt > 23 * 3600000) {
         const parcels = packCart(p.items.map(i => ({sizeMl: i.size, quantity: i.qty})), config.boxes);
         let k = 0; for (const i of p.items) for (let u = 0; u < i.qty; u++) parcels[k++].weight = config.boxes[i.size].packedWeightKg;
@@ -108,7 +116,8 @@ async function createLabel({db, shipping, identity, body, now = Date.now()}) {
       const created = await shipping.createShipment({rateId, originTemplateId: labels.originTemplateId, from, to: partyTo(p.address),
         packages, printingFormat: labels.printingFormat});
       shipmentId = created.id;
-      await ref.update({'shipment.id': shipmentId, 'shipment.state': 'processing', 'shipment.rateId': rateId, 'shipment.quotedCents': costCents});
+      await ref.update({'shipment.id': shipmentId, 'shipment.state': 'processing', 'shipment.rateId': rateId, 'shipment.quotedCents': costCents,
+        ...(altRate ? {'shipment.service': altRate.service, 'shipment.alternative': true} : {})});
     }
     let s;
     for (let n = 0; n < 8; n++) {
@@ -119,6 +128,7 @@ async function createLabel({db, shipping, identity, body, now = Date.now()}) {
     }
     if (s.packages.length && s.packages.every(x => x.labelUrl && x.trackingNumber)) {
       const shipment = {state: 'label_ready', id: shipmentId, operationId, actor, carrier: s.carrier, costCents: s.totalCents,
+        ...(altRate ? {service: altRate.service, alternative: true} : {}),
         trackingNumber: s.masterTrackingNumber || s.packages[0].trackingNumber, packages: s.packages, readyAt: now};
       await ref.update({shipment});
       // Aviso durable "pedido enviado" (correo al cliente vía outbox, con reintentos).
@@ -145,6 +155,65 @@ async function createLabel({db, shipping, identity, body, now = Date.now()}) {
     if (!e.status) throw err(502, e.message);
     throw e;
   }
+}
+
+// Paqueterías disponibles para el pedido (cuando la original falla, p. ej. «no tiene cobertura para esta dirección»).
+async function labelOptions({db, shipping, identity, body, now = Date.now()}) {
+  actorOf(identity);
+  const purchaseId = String(body?.purchaseId || '');
+  if (!PID.test(purchaseId)) throw err(400, 'invalid_request');
+  const p = (await db.doc('instinto_web_purchases/' + purchaseId).get()).data();
+  if (!p) throw err(404, 'not_found');
+  if (p.state !== 'paid' || p.shipment?.state === 'label_ready') throw err(409, 'purchase_not_shippable');
+  const runtime = (await db.doc('instinto_private/runtime').get()).data();
+  let config; try { config = checkoutConfig(runtime); } catch (e) { throw err(503, 'labels_not_configured'); }
+  const parcels = packCart(p.items.map(i => ({sizeMl: i.size, quantity: i.qty})), config.boxes);
+  let k = 0; for (const i of p.items) for (let u = 0; u < i.qty; u++) parcels[k++].weight = config.boxes[i.size].packedWeightKg;
+  let q = await shipping.createQuote(config.origin, {country_code: 'MX', postal_code: p.address.postal, area_level1: p.address.state,
+    area_level2: p.address.city, area_level3: p.address.colony}, parcels);
+  for (let n = 0; n < 6 && q.status === 'pending'; n++) { await new Promise(r => setTimeout(r, 1500)); q = await shipping.getQuote(q.id); }
+  const rates = (q.rates || []).map(r => ({id: r.id, carrier: r.carrier, service: r.service, days: r.days ?? null, totalCents: r.totalCents}))
+    .sort((a, b) => a.totalCents - b.totalCents).slice(0, 20);
+  await db.doc('instinto_web_label_quotes/' + purchaseId).set({purchaseId, quotationId: q.id, rates, createdAt: now});
+  return {rates, paidCents: p.shippingCents, original: {carrier: p.shipping?.carrier, service: p.shipping?.service}};
+}
+
+// Vincula una guía hecha directamente en Skydropx (p. ej. duplicada tras un error) para que el pedido avance,
+// el cliente reciba su correo con el rastreo y el seguimiento se actualice solo. No compra nada.
+const CARRIERS = ['paquetexpress', 'estafeta', 'fedex', 'dhl', 'redpack', 'ups', 'sendex', 'jtexpress', 'ampm', '99minutos', 'quiken', 'tresguerras', 'carssa'];
+async function linkLabel({db, shipping, identity, body, now = Date.now()}) {
+  const actor = actorOf(identity);
+  const {purchaseId, operationId} = body || {};
+  const tracking = String(body?.trackingNumber || '').replace(/\s+/g, '').replace(/^#/, '');
+  if (!PID.test(String(purchaseId)) || !OP.test(String(operationId))) throw err(400, 'invalid_request');
+  if (!/^[A-Za-z0-9-]{4,60}$/.test(tracking)) throw err(400, 'invalid_tracking');
+  const ref = db.doc('instinto_web_purchases/' + purchaseId);
+  const p0 = (await ref.get()).data();
+  if (!p0) throw err(404, 'not_found');
+  if (p0.state !== 'paid') throw err(409, 'purchase_not_shippable');
+  if (p0.shipment?.state === 'label_ready') {
+    if (p0.shipment.trackingNumber === tracking) return {outcome: 'already_ready', shipment: p0.shipment};
+    throw err(409, 'label_already_ready');
+  }
+  if (['creating', 'processing', 'uncertain'].includes(p0.shipment?.state) && p0.shipment?.id) throw err(409, 'shipment_in_progress');
+  await audit(db, operationId, {action: 'link_label', purchaseId, actor, trackingNumber: tracking, createdAt: now});
+  let found = null;
+  try { found = await shipping.findShipmentByTracking(tracking); } catch (_e) { found = null; }
+  let shipment;
+  if (found && found.packages.length) {
+    shipment = {state: 'label_ready', id: found.id, operationId, actor, carrier: found.carrier, costCents: found.totalCents,
+      trackingNumber: tracking, packages: found.packages, readyAt: now, linked: 'skydropx'};
+  } else {
+    const carrier = String(body?.carrier || '').toLowerCase();
+    if (!CARRIERS.includes(carrier)) throw err(409, 'link_needs_carrier');
+    shipment = {state: 'label_ready', id: null, operationId, actor, carrier, costCents: null, trackingNumber: tracking,
+      packages: [{id: 'manual', trackingNumber: tracking, labelUrl: null, trackingStatus: null, trackingUrl: null}], readyAt: now, linked: 'manual'};
+  }
+  const previous = p0.shipment ? {state: p0.shipment.state, error: p0.shipment.error || null, providerDetail: p0.shipment.providerDetail || null} : null;
+  await ref.update({shipment: {...shipment, previousAttempt: previous}});
+  await db.doc('instinto_web_outbox/shipped_' + purchaseId).create({type: 'label_ready', purchaseId, state: 'pending', createdAt: now}).catch(() => {});
+  await db.doc('instinto_alerts/label_' + purchaseId).update({state: 'resolved', resolvedBy: actor, resolvedAt: now, note: 'Guía vinculada ' + tracking}).catch(() => {});
+  return {outcome: 'linked', shipment};
 }
 
 async function cancelLabel({db, shipping, identity, body, now = Date.now()}) {
@@ -311,4 +380,4 @@ async function toggleCoupon({db, identity, body, now = Date.now()}) {
   await ref.update({active: body.active === true, updatedAt: now, updatedBy: actor});
   return {outcome: 'saved'};
 }
-module.exports = {listCoupons, saveCoupon, toggleCoupon, overview, createLabel, cancelLabel, cancelPurchase, schedulePickup, resolveAlert, actorOf};
+module.exports = {listCoupons, saveCoupon, toggleCoupon, overview, createLabel, labelOptions, linkLabel, cancelLabel, cancelPurchase, schedulePickup, resolveAlert, actorOf};

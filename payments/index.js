@@ -152,6 +152,8 @@ exports.webAdmin = onRequest({region: REGION, timeoutSeconds: 60, memory: '256Mi
     const path = req.path.replace(/\/+$/, ''), ctx = {db, identity, body: req.body};
     if (path === '/overview' && req.method === 'GET') return res.json(await actions.overview(ctx));
     if (path === '/label' && req.method === 'POST') return res.json(await actions.createLabel({...ctx, shipping: shipping()}));
+    if (path === '/label/options' && req.method === 'POST') return res.json(await actions.labelOptions({...ctx, shipping: shipping()}));
+    if (path === '/label/link' && req.method === 'POST') return res.json(await actions.linkLabel({...ctx, shipping: shipping()}));
     if (path === '/label/cancel' && req.method === 'POST') return res.json(await actions.cancelLabel({...ctx, shipping: shipping()}));
     if (path === '/cancel' && req.method === 'POST') return res.json(await actions.cancelPurchase({...ctx, mp: await mpClient(), shipping: shipping()}));
     if (path === '/pickup' && req.method === 'POST') return res.json(await actions.schedulePickup({...ctx, shipping: shipping()}));

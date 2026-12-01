@@ -131,6 +131,21 @@ function createShippingClient({credentials,fetchImpl=fetch,now=Date.now}) {
       if(typeof id!=='string'||!ID.test(id))throw Error('invalid_shipment_id');
       return shipmentView(await authorized('/api/v1/shipments/'+encodeURIComponent(id),{method:'GET'}));
     },
+    // Busca una guía hecha a mano en Skydropx por su número de rastreo (últimas páginas de envíos).
+    async findShipmentByTracking(trackingNumber) {
+      const t=String(trackingNumber||'').trim();
+      if(!/^[A-Za-z0-9-]{4,60}$/.test(t))throw Error('invalid_tracking');
+      for(let page=1;page<=4;page++){
+        let out;try{out=await authorized('/api/v1/shipments?page='+page,{method:'GET'});}catch(e){return null;}
+        const list=Array.isArray(out?.data)?out.data:[];
+        const pk=(Array.isArray(out?.included)?out.included:[]).filter(x=>x?.type==='package'&&String(x.attributes?.tracking_number||'')===t);
+        const hit=list.find(d=>String(d?.attributes?.master_tracking_number||'')===t||
+          pk.some(x=>(d?.relationships?.packages?.data||[]).some(r=>String(r.id)===String(x.id))));
+        if(hit&&typeof hit.id==='string'&&ID.test(hit.id))return this.getShipment(hit.id);
+        if(list.length<10)break;
+      }
+      return null;
+    },
     async cancelShipment(id,reason) {
       if(typeof id!=='string'||!ID.test(id))throw Error('invalid_shipment_id');
       const out=await authorized('/api/v1/shipments/'+encodeURIComponent(id)+'/cancellations',{method:'POST',
