@@ -195,7 +195,12 @@ async function linkLabel({db, shipping, identity, body, now = Date.now()}) {
     if (p0.shipment.trackingNumber === tracking) return {outcome: 'already_ready', shipment: p0.shipment};
     throw err(409, 'label_already_ready');
   }
-  if (['creating', 'processing', 'uncertain'].includes(p0.shipment?.state) && p0.shipment?.id) throw err(409, 'shipment_in_progress');
+  if (['creating', 'processing', 'uncertain'].includes(p0.shipment?.state) && p0.shipment?.id) {
+    // Si Skydropx ya marcó ese intento con error (p. ej. «no tiene cobertura»), no está en curso: se puede vincular otra guía.
+    let prev = null; try { prev = await shipping.getShipment(p0.shipment.id); } catch (_e) { prev = null; }
+    const dead = prev && (['error', 'cancelled', 'canceled'].includes(prev.workflowStatus) || prev.errorMessage) && !prev.packages.some(x => x.trackingNumber);
+    if (!dead) throw err(409, 'shipment_in_progress');
+  }
   await audit(db, operationId, {action: 'link_label', purchaseId, actor, trackingNumber: tracking, createdAt: now});
   let found = null;
   try { found = await shipping.findShipmentByTracking(tracking); } catch (_e) { found = null; }
