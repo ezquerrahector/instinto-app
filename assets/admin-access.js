@@ -77,10 +77,14 @@
   }
   // Los botones de sesión van discretos en el encabezado (junto al logo) para no tapar botones de guardar.
   function placeButtons(){
-    const host=document.querySelector('.logo');if(!host||account.dataset.placed)return;
-    const wrap=document.createElement('span');wrap.style.cssText='display:inline-flex;gap:10px;margin-left:10px;align-items:center';
-    for(const b of [pwd,account]){b.style.cssText='background:none;border:0;padding:0;color:var(--text2,#888);font-size:11px;text-decoration:underline;cursor:pointer;position:static';wrap.append(b);}
-    pwd.textContent='Contraseña';host.append(wrap);account.dataset.placed='1';
+    // Van en Config → Cuenta para liberar el encabezado (en móvil ocupaban una línea completa).
+    const cfgHost=document.getElementById('cuenta-host');
+    const host=cfgHost||document.querySelector('.logo');if(!host||account.dataset.placed)return;
+    const wrap=document.createElement('span');wrap.style.cssText='display:inline-flex;gap:10px;margin-left:'+(cfgHost?'0':'10px')+';align-items:center;flex-wrap:wrap';
+    for(const b of [pwd,account]){b.style.cssText=cfgHost?'position:static;padding:8px 14px;border-radius:8px;border:1px solid var(--border,#555);background:var(--bg3,#1c1c1c);color:var(--text,#eee);font-size:13px;cursor:pointer':'background:none;border:0;padding:0;color:var(--text2,#888);font-size:11px;text-decoration:underline;cursor:pointer;position:static';wrap.append(b);}
+    pwd.textContent=cfgHost?'🔑 Crear/cambiar contraseña':'Contraseña';account.textContent=cfgHost?'↩ Cerrar sesión':'Cerrar sesión';
+    host.append(wrap);account.dataset.placed='1';
+    const em=document.getElementById('cuenta-email');try{const u=window.firebase&&firebase.auth().currentUser;if(em&&u)em.textContent='Sesión iniciada como '+u.email;}catch(_){}
   }
   function errorText(e) {
     if(e.code==='auth/popup-closed-by-user')return 'La ventana se cerró. Puedes volver a intentar cuando quieras.';

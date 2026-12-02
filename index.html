@@ -149,6 +149,16 @@ nav::-webkit-scrollbar{display:none}
 .smart-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .smart-filters select,.smart-filters input{font-size:12px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--text)}
 .smart-filters input{flex:1;min-width:220px;background:var(--bg3)}
+.filtros-mas{margin:-4px 0 10px}.filtros-mas>summary{cursor:pointer;font-size:12px;color:var(--text2);padding:6px 10px;border:1px solid var(--border);border-radius:8px;display:inline-flex;gap:6px;align-items:center;list-style:none;background:var(--bg2)}
+.filtros-mas>summary::-webkit-details-marker{display:none}.filtros-mas[open]>summary{color:var(--gold);border-color:var(--gold);margin-bottom:8px}
+.filtros-n{background:var(--gold);color:#111;border-radius:999px;font-size:10px;font-weight:700;padding:0 6px}.filtros-n:empty{display:none}
+.quick-bar{position:sticky;top:var(--sticky-top,108px);z-index:40;background:var(--bg);display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 0;margin-bottom:6px}
+.quick-bar::-webkit-scrollbar{display:none}
+.qchip{flex-shrink:0;font-size:12px;padding:7px 12px;border-radius:999px;border:1px solid var(--border);background:var(--bg2);color:var(--text);cursor:pointer;white-space:nowrap}
+.qchip b{margin-left:4px;color:var(--gold)}.qchip.active{background:var(--gold);color:#111;border-color:var(--gold);font-weight:700}.qchip.active b{color:#111}
+.qchip.red b{color:var(--red)}.qchip.active.red b{color:#111}
+.kpi-delta{font-size:11px;font-weight:600;margin-top:2px}.kpi-delta.up{color:var(--green)}.kpi-delta.down{color:var(--red)}.kpi-delta.flat{color:var(--text2)}
+.cuenta-box{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .rango-tabs{display:flex;gap:4px}.rango-tabs button{font-size:11px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:var(--bg2);color:var(--text2);cursor:pointer}.rango-tabs button.active{background:var(--gold);color:#111;border-color:var(--gold);font-weight:700}
 .smart-hint{font-size:11px;color:var(--text2);line-height:1.35;margin:-4px 0 10px}
 .card.stock-low-30{border-color:rgba(240,192,64,.78)!important;background:linear-gradient(135deg,rgba(240,192,64,.18),rgba(240,192,64,.055)),var(--bg2)!important;box-shadow:0 0 0 1px rgba(240,192,64,.18) inset}
@@ -187,7 +197,7 @@ nav::-webkit-scrollbar{display:none}
     <div class="logo-icon">IF</div>
     <div>
       <div class="logo-text">Instinto Fragancias</div>
-      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.10 stock libre</span></div>
+      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.11 UX móvil</span></div>
     </div>
   </div>
   <button class="btn-nuevo" onclick="openModal('pedido')">+ Pedido</button>
@@ -229,6 +239,8 @@ nav::-webkit-scrollbar{display:none}
       <option value="fragancia">Fragancia A-Z</option>
     </select>
   </div>
+  <div class="quick-bar" id="quick-bar"></div>
+  <details class="filtros-mas"><summary>⚙ Más filtros</summary>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
     <span style="font-size:11px;color:var(--text2);margin-right:2px">Filtros:</span>
     <button class="chip active" onclick="toggleChip(this,'est','')">Todos</button>
@@ -245,6 +257,7 @@ nav::-webkit-scrollbar{display:none}
     <button class="chip" onclick="toggleChip(this,'tipo','stock')">Para stock</button>
     <button class="chip" onclick="toggleChip(this,'tipo','web')">🛍️ En línea</button>
   </div>
+  </details>
   <div id="pedidos-count" style="font-size:12px;color:var(--text2);margin-bottom:8px"></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
     <button class="btn btn-sm" onclick="copiarPedidosFiltrados()">📋 Copiar pedidos del filtro</button>
@@ -266,6 +279,9 @@ nav::-webkit-scrollbar{display:none}
   </div>
   <div class="smart-filters">
     <input type="search" placeholder="Buscar fragancia, diseñador, código, familia o nota..." oninput="filterInvTxt(this.value)"/>
+  </div>
+  <details class="filtros-mas" id="inv-filtros"><summary>⚙ Filtros y orden <span class="filtros-n" id="inv-filtros-n"></span></summary>
+  <div class="smart-filters">
     <select onchange="filterInvLinea(this.value)">
       <option value="">Todas las líneas</option>
       <option>Caballero</option><option>Dama</option><option>Unisex</option><option>Nicho</option>
@@ -301,6 +317,7 @@ nav::-webkit-scrollbar{display:none}
       <option value="az">Nombre A-Z</option>
     </select>
   </div>
+  </details>
   <div class="smart-hint">El número grande es el stock <b>libre</b>: físico menos lo apartado por pedidos de clientes que aún no se elaboran. “Oportunidad de resurtido” sube las fragancias con demanda, 60 g libres o menos y sin pedido al proveedor.</div>
   <div id="inv-list"></div>
 </div>
@@ -353,6 +370,9 @@ nav::-webkit-scrollbar{display:none}
   </div>
   <div class="smart-filters">
     <input type="search" placeholder="Buscar fragancia, marca, código, base o nota (ej. vainilla)..." oninput="filterCat(this.value)"/>
+  </div>
+  <details class="filtros-mas" id="cat-filtros"><summary>⚙ Filtros y orden <span class="filtros-n" id="cat-filtros-n"></span></summary>
+  <div class="smart-filters">
     <select onchange="filterCatFam(this.value)">
       <option value="">Familia olfativa: todas</option>
       <option>Fresca</option><option>Dulce</option><option>Floral</option><option>Amaderada</option><option>Aromática</option><option>Oriental</option>
@@ -393,6 +413,7 @@ nav::-webkit-scrollbar{display:none}
       <option value="needProvider">Oportunidad de resurtido</option>
     </select>
   </div>
+  </details>
   <div class="smart-hint">También en catálogo puedes detectar fragancias solicitadas por clientes, bajas de stock y todavía no pedidas al proveedor.</div>
   <div id="cat-list"></div>
 </div>
@@ -404,6 +425,14 @@ nav::-webkit-scrollbar{display:none}
     <button class="stab" onclick="showStab('s-import',this)">Importar</button>
     <button class="stab" onclick="showStab('s-costos',this)">Costos</button>
     <button class="stab" onclick="showStab('s-reset',this)">Datos</button>
+    <button class="stab" onclick="showStab('s-cuenta',this)">Cuenta</button>
+  </div>
+  <div id="s-cuenta" style="display:none">
+    <div class="export-area">
+      <h4>Mi cuenta</h4>
+      <p style="font-size:12px;color:var(--text2);margin-bottom:10px" id="cuenta-email"></p>
+      <div class="cuenta-box" id="cuenta-host"></div>
+    </div>
   </div>
 
   <div id="s-export">
@@ -704,7 +733,7 @@ function showTab(id,btn){
 }
 function showStab(id,btn){
   document.querySelectorAll('.stab').forEach(b=>b.classList.remove('active'));
-  ['s-export','s-import','s-costos','s-reset'].forEach(s=>{const el=document.getElementById(s);if(el)el.style.display='none';});
+  ['s-export','s-import','s-costos','s-reset','s-cuenta'].forEach(s=>{const el=document.getElementById(s);if(el)el.style.display='none';});
   btn.classList.add('active');
   document.getElementById(id).style.display='block';
 }
@@ -756,6 +785,17 @@ function renderDash(){
   const allKeys=Object.keys(meses).sort();
   const mesesKeys=rango==='6'?allKeys.slice(-6):rango==='12'?allKeys.slice(-12):allKeys;
   const maxVenta=Math.max(...mesesKeys.map(k=>meses[k]),1);
+  // Este mes contra los mismos días del mes pasado (1 al día de hoy), usando la fecha de cada pedido.
+  const _h=new Date(), kMes=`${_h.getFullYear()}-${String(_h.getMonth()+1).padStart(2,'0')}`;
+  const _p=new Date(_h.getFullYear(),_h.getMonth()-1,1), kPrev=`${_p.getFullYear()}-${String(_p.getMonth()+1).padStart(2,'0')}`;
+  const diaDe=p=>{const f=String(p.fecha||'');let m=f.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return +m[3];m=f.match(/^(\d{1,2})\//);return m?+m[1]:99;};
+  const mesDe=p=>{const f=String(p.fecha||'');if(f.includes('-'))return f.slice(0,7);const x=f.split('/');return x.length===3?`${x[2].length===2?'20'+x[2]:x[2]}-${x[1].padStart(2,'0')}`:'';};
+  const vMes=meses[kMes]||0, vPrev=meses[kPrev]||0;
+  const vPrevAlDia=ent.filter(p=>mesDe(p)===kPrev&&diaDe(p)<=_h.getDate()).reduce((a,p)=>a+(parseFloat(p.precio)||cfg.pventa),0);
+  const pct=vPrevAlDia>0?Math.round((vMes-vPrevAlDia)/vPrevAlDia*100):null;
+  const nomPrev=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][_p.getMonth()];
+  const deltaCls=pct===null?'flat':pct>=0?'up':'down';
+  const deltaTxt=(pct===null?`Sin ventas al día ${_h.getDate()} de ${nomPrev}`:`${pct>=0?'▲':'▼'} ${Math.abs(pct)}% vs 1–${_h.getDate()} ${nomPrev}`)+` · ${nomPrev} completo ${fmt(vPrev)}`;
   const totRango=mesesKeys.reduce((a,k)=>a+meses[k],0), uniRango=mesesKeys.reduce((a,k)=>a+(mesesCount[k]||0),0);
   const conVenta=mesesKeys.filter(k=>meses[k]>0).length||1;
   const mejorMes=mesesKeys.reduce((b,k)=>meses[k]>(meses[b]||0)?k:b,mesesKeys[0]);
@@ -773,8 +813,11 @@ function renderDash(){
       <div class="kpi-label">En proceso</div><div class="kpi-val kv-gold">${proc}</div></div>
     <div class="kpi" style="cursor:pointer" onclick="goTabFiltro('pedidos','Pedido')" title="Ver pendientes">
       <div class="kpi-label">Pendientes</div><div class="kpi-val kv-red">${pend}</div></div>
+    <div class="kpi" style="cursor:pointer" onclick="verDetalleMes('${kMes}')" title="Ver detalle del mes">
+      <div class="kpi-label">Ventas este mes</div><div class="kpi-val kv-gold" style="font-size:18px">${fmt(vMes)}</div>
+      <div class="kpi-delta ${deltaCls}">${deltaTxt}</div></div>
     <div class="kpi" style="cursor:pointer" onclick="goTab('pedidos')" title="Ver pedidos">
-      <div class="kpi-label">Ventas totales</div><div class="kpi-val kv-gold" style="font-size:18px">${fmt(ventas)}</div></div>
+      <div class="kpi-label">Ventas totales</div><div class="kpi-val kv-gold" style="font-size:16px">${fmt(ventas)}</div></div>
     <div class="kpi" style="cursor:pointer" onclick="goTab('pedidos')" title="Ver ganancias">
       <div class="kpi-label">Ganancia total</div><div class="kpi-val kv-green" style="font-size:18px">${fmt(gan)}</div></div>
     <div class="kpi">
@@ -940,7 +983,23 @@ function renderDash(){
 }
 
 // ── PEDIDOS ───────────────────────────────────────────────────────────────
-let _fTxt='', _fEst='', _fOrden='fecha', _fStock='', _fTipo='';
+let _fTxt='', _fEst='', _fOrden='fecha', _fStock='', _fTipo='', _fRapido='';
+// Filtros rápidos: atajos de trabajo diario sobre pedidos de clientes.
+const RAPIDOS={
+  elaborar:{t:'🧪 Por elaborar',f:(p,su)=>p.cliente!=='Para stock'&&(p.estatus==='Pedido'||p.estatus==='Comprado proveedor')&&su[p.id]==='ok'},
+  sinstock:{t:'⛔ Sin stock',f:(p,su)=>p.cliente!=='Para stock'&&(p.estatus==='Pedido'||p.estatus==='Comprado proveedor')&&su[p.id]==='sin',cls:'red'},
+  entregar:{t:'📦 Por entregar',f:p=>p.cliente!=='Para stock'&&p.estatus==='Elaborado'},
+  cobrar:{t:'💰 Por cobrar',f:p=>p.cliente!=='Para stock'&&p.estatus==='Entregado'&&p.origenWeb!==true},
+};
+function setRapido(k){_fRapido=_fRapido===k?'':k;renderPedidos();}
+function renderQuickBar(su){
+  const el=document.getElementById('quick-bar');if(!el)return;
+  el.innerHTML=`<button class="qchip ${!_fRapido?'active':''}" onclick="setRapido('')">Todos</button>`+Object.entries(RAPIDOS).map(([k,r])=>{
+    const n=peds.filter(p=>r.f(p,su)).length;
+    return `<button class="qchip ${r.cls||''} ${_fRapido===k?'active':''}" onclick="setRapido('${k}')">${r.t}<b>${n}</b></button>`;}).join('');
+}
+function ajustarSticky(){const h=document.querySelector('header'),n=document.querySelector('nav');if(h&&n){document.documentElement.style.setProperty('--sticky-top',(h.offsetHeight+n.offsetHeight)+'px');n.style.top=h.offsetHeight+'px';}}
+window.addEventListener('resize',ajustarSticky);window.addEventListener('load',ajustarSticky);
 function filterPedidos(v){_fTxt=v.toLowerCase();renderPedidos();}
 function setFilterEst(v){_fEst=v;renderPedidos();}
 function setOrden(v){_fOrden=v;renderPedidos();}
@@ -1031,7 +1090,8 @@ function getPedidosFiltrados(){
       return (_fStock==='ok'&&(stockUsadoPorPedido[p.id]==='ok'||p.estatus==='Elaborado'||p.estatus==='Entregado'||p.estatus==='Cobrado'))||(_fStock==='sin'&&stockUsadoPorPedido[p.id]==='sin');
     })();
     const tipo=!_fTipo||((_fTipo==='stock'&&p.cliente==='Para stock')||(_fTipo==='normal'&&p.cliente!=='Para stock')||(_fTipo==='web'&&p.origenWeb===true));
-    return m&&est&&stock&&tipo;
+    const rap=!_fRapido||RAPIDOS[_fRapido].f(p,stockUsadoPorPedido);
+    return m&&est&&stock&&tipo&&rap;
   });
 
   if(_fOrden==='nombre') list=[...list].sort((a,b)=>(a.cliente||'').localeCompare(b.cliente||''));
@@ -1048,6 +1108,8 @@ function getPedidosFiltrados(){
 
 function renderPedidos(){
   const {list, stockUsadoPorPedido}=getPedidosFiltrados();
+  renderQuickBar(stockUsadoPorPedido);
+  if(_fRapido==='elaborar'&&list.length) list.sort((a,b)=>pedidoNumero(a)-pedidoNumero(b)); // el más antiguo primero
   // Contador
   const countEl=document.getElementById('pedidos-count');
   if(countEl) countEl.textContent=list.length===0?'Sin resultados':`${list.length} pedido${list.length!==1?'s':''}${_fTxt||_fEst?' encontrados':''}`;
@@ -1415,6 +1477,7 @@ function eliminarPed(id){
 
 // ── INVENTARIO ────────────────────────────────────────────────────────────
 let _invLin='', _invTxt='', _invStock='', _invProv='', _invDemand='', _invSort='smart';
+function contarFiltros(pre,vals){const el=document.getElementById(pre+'-filtros-n');if(el){const n=vals.filter(Boolean).length;el.textContent=n?String(n):'';}}
 function filterInvLinea(v){_invLin=v;renderInv();}
 function filterInvTxt(v){_invTxt=(v||'').toLowerCase();renderInv();}
 function filterInvStock(v){_invStock=v;renderInv();}
@@ -1503,6 +1566,7 @@ function renderFragPills(st){
 }
 function renderInv(){
   _apartadosCache=null;
+  contarFiltros('inv',[_invLin,_invStock,_invProv,_invDemand,_invSort!=='smart'?1:0]);
   let list=cat.map(r=>({...r,_stats:fragStats(r)}));
 
   list=list.filter(r=>{
@@ -1558,6 +1622,7 @@ function filterCatDemand(v){_catDemand=v;renderCat();}
 function sortCat(v){_catSort=v||'az';renderCat();}
 function renderCat(){
   _apartadosCache=null;
+  contarFiltros('cat',[_catLin,_catStock,_catProv,_catDemand,_catFam,_catSort!=='az'?1:0]);
   let list=cat.map(r=>({...r,_stats:fragStats(r)})).filter(r=>{
     const m=!_catTxt||[r.referencia,r.disenador,r.base,r.id,r.familia,r.notasSalida,r.notasCorazon,r.notasFondo].some(v=>norm(v).includes(norm(_catTxt)));
     const fam=!_catFam||(_catFam==='__sin'?!tienePerfil(r):_catFam==='__aprox'?!!r.perfilAproximado:norm(r.familia).includes(norm(_catFam)));
@@ -2637,12 +2702,17 @@ function renderProveedor(){
   let alertHTML='';
   if(necesitan.length) alertHTML+=`<div class="prov-alert" style="margin-bottom:8px">⚠ <strong>${necesitan.length} esencia${necesitan.length!==1?'s':''}</strong> sin stock.</div>`;
   if(matBajos.length) alertHTML+=`<div class="prov-alert">⚠ <strong>${matBajos.length} material${matBajos.length!==1?'es':''}</strong> bajo el mínimo: ${matBajos.map(m=>m.nombre).join(', ')}</div>`;
-  resEl.innerHTML=alertHTML;
   const agrupado={};
   necesitan.forEach(({p,fragCat})=>{
     if(!agrupado[p.codigo]) agrupado[p.codigo]={fragCat,pedidos:[],gramos:0};
     agrupado[p.codigo].pedidos.push(p); agrupado[p.codigo].gramos+=cfg.gesencia;
   });
+  // Total estimado de la compra (gramos × costo por gramo de cada esencia).
+  const costoG=f=>parseFloat(f.costoEsencia)||1.70;
+  const gTot=Object.values(agrupado).reduce((a,{fragCat,gramos})=>a+(parseFloat(_gramosEditados[fragCat.id]??gramos)||0),0);
+  const cTot=Object.values(agrupado).reduce((a,{fragCat,gramos})=>a+(parseFloat(_gramosEditados[fragCat.id]??gramos)||0)*costoG(fragCat),0);
+  if(gTot>0) alertHTML=`<div class="kpi" style="margin-bottom:8px"><div class="kpi-label">Compra estimada al proveedor</div><div class="kpi-val kv-gold" style="font-size:18px">${fmt(cTot)}</div><div class="card-sub">${Object.keys(agrupado).length} esencia${Object.keys(agrupado).length!==1?'s':''} · ${Math.round(gTot)} g</div></div>`+alertHTML;
+  resEl.innerHTML=alertHTML;
   const lineas=[];
   let html='';
   if(necesitan.length){
@@ -2877,7 +2947,7 @@ function buildReporteHTML(conStock){
     <tbody>${rows}</tbody>
   </table>
   <div class="footer">No todo se ve, otras cosas se sienten</div>
-  <div class="app-version-badge">v3.10 stock libre</div>
+  <div class="app-version-badge">v3.11 UX móvil</div>
 </body></html>`;
 }
 
