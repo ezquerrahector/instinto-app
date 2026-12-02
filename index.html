@@ -198,7 +198,7 @@ nav::-webkit-scrollbar{display:none}
     <div class="logo-icon">IF</div>
     <div>
       <div class="logo-text">Instinto Fragancias</div>
-      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.14 perfiles</span></div>
+      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.15 notas faltantes</span></div>
     </div>
   </div>
   <button class="btn-nuevo" onclick="openModal('pedido')">+ Pedido</button>
@@ -395,6 +395,7 @@ nav::-webkit-scrollbar{display:none}
       <option>Fresca</option><option>Dulce</option><option>Floral</option><option>Amaderada</option><option>Aromática</option><option>Oriental</option>
       <option value="__sin">Sin perfil olfativo</option>
       <option value="__aprox">Perfil por revisar (aproximado)</option>
+      <option value="__sinnotas">Sin notas olfativas</option>
     </select>
     <select id="cat-sel-mom" onchange="setPerfilFiltro('cat','mom',this.value)">
       <option value="">Día / noche: todos</option>
@@ -440,6 +441,7 @@ nav::-webkit-scrollbar{display:none}
   </div>
   </details>
   <div class="smart-hint">También en catálogo puedes detectar fragancias solicitadas por clientes, bajas de stock y todavía no pedidas al proveedor.</div>
+  <div id="cat-notas-resumen" class="card-sub" style="margin-bottom:8px"></div>
   <div id="cat-list"></div>
 </div>
 
@@ -582,9 +584,9 @@ nav::-webkit-scrollbar{display:none}
 
 <div id="toast"></div>
 
-<script src="assets/safe-sync.js?v=3.14"></script>
-<script src="assets/perfiles-olfativos.js?v=3.14"></script>
-<script src="assets/admin-access.js?v=3.14"></script>
+<script src="assets/safe-sync.js?v=3.15"></script>
+<script src="assets/perfiles-olfativos.js?v=3.15"></script>
+<script src="assets/admin-access.js?v=3.15"></script>
 <script>
 // ── DEFAULTS ──────────────────────────────────────────────────────────────
 const CFG_DEF = {gesencia:30,gfijador:5,pfijador:0.35,gferomonas:3.5,pferomonas:2.00,gperfumol:21.5,pperfumol:0.06,envprov:5,atomizador:17.50,sticker:4.00,pventa:250};
@@ -632,6 +634,21 @@ const MOMENTOS_OLF=['Día','Noche','Día y noche'];
 const CAMPOS_OLF=['familia','notasSalida','notasCorazon','notasFondo','intensidad','momento'];
 const escH = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tienePerfil = r => !!(r && (r.familia||r.notasSalida||r.notasCorazon||r.notasFondo));
+const tieneNotas = r => !!(r && (String(r.notasSalida||'').trim()||String(r.notasCorazon||'').trim()||String(r.notasFondo||'').trim()));
+// Fragancias sin notas, priorizadas: primero las más pedidas y las que tienes en stock.
+function faltantesNotas(){
+  return cat.filter(r=>!tieneNotas(r)).map(r=>({r,st:fragStats(r)}))
+    .sort((a,b)=>b.st.pedidosHist-a.st.pedidosHist||b.st.fisico-a.st.fisico||String(a.r.referencia).localeCompare(String(b.r.referencia)));
+}
+function exportarSinNotas(){
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const rows=faltantesNotas();
+  let csv='\uFEFFprioridad,codigo,referencia,disenador,linea,base,familia,intensidad,momento,pedidos_historicos,stock_g\n';
+  rows.forEach(({r,st},i)=>{csv+=[i+1,q(r.id),q(r.referencia),q(r.disenador),q(r.linea),q(r.base),q(r.familia),q(r.intensidad),q(r.momento),st.pedidosHist,st.fisico].join(',')+'\n';});
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='instinto_sin_notas.csv';a.click();
+  toast(`⬇ ${rows.length} fragancias sin notas exportadas`);
+}
+function verSinNotas(){const sel=document.getElementById('cat-sel-fam');if(sel)sel.value='__sinnotas';_catSort='pedidosDesc';const so=document.querySelector('select[onchange^="sortCat"]');if(so)so.value='pedidosDesc';filterCatFam('__sinnotas');}
 function htmlPerfil(r, compacto){
   if(!tienePerfil(r)) return compacto?'':'<div class="card-sub" style="margin-top:3px;color:var(--text3)">Sin perfil olfativo</div>';
   const chips=`<div class="olf-chips">${r.perfilAproximado?'<span class="olf-chip soft" title="Familia aproximada, sin notas. Edita la fragancia para confirmarla.">Por revisar</span>':''}${String(r.familia||'').split(',').map(x=>x.trim()).filter(Boolean).map(f=>`<span class="olf-chip" role="button" onclick="chipPerfil(event,'fam','${escH(f)}')">${escH(f)}</span>`).join('')}${r.intensidad?`<span class="olf-chip soft" role="button" onclick="chipPerfil(event,'int','${escH(r.intensidad)}')">${escH(r.intensidad)}</span>`:''}${r.momento?`<span class="olf-chip soft" role="button" onclick="chipPerfil(event,'mom','${escH(r.momento)}')">${escH(r.momento)}</span>`:''}</div>`;
@@ -1674,10 +1691,12 @@ function filterCatDemand(v){_catDemand=v;renderCat();}
 function sortCat(v){_catSort=v||'az';renderCat();}
 function renderCat(){
   _apartadosCache=null;
+  {const el=document.getElementById('cat-notas-resumen');if(el){const n=cat.filter(r=>!tieneNotas(r)).length;
+    el.innerHTML=n?`📝 <b>${n}</b> de ${cat.length} fragancias sin notas olfativas · <a href="#" onclick="event.preventDefault();verSinNotas()">ver (más pedidas primero)</a> · <a href="#" onclick="event.preventDefault();exportarSinNotas()">⬇ exportar lista</a>`:`✓ Todas las fragancias tienen notas olfativas`;}}
   contarFiltros('cat',[_catLin,_catStock,_catProv,_catDemand,_catFam,_catSort!=='az'?1:0,_perf.cat.mom,_perf.cat.int]);
   let list=cat.map(r=>({...r,_stats:fragStats(r)})).filter(r=>{
     const m=!_catTxt||[r.referencia,r.disenador,r.base,r.id,r.familia,r.notasSalida,r.notasCorazon,r.notasFondo,r.intensidad,r.momento].some(v=>norm(v).includes(norm(_catTxt)));
-    const fam=!_catFam||(_catFam==='__sin'?!tienePerfil(r):_catFam==='__aprox'?!!r.perfilAproximado:norm(r.familia).includes(norm(_catFam)));
+    const fam=!_catFam||(_catFam==='__sin'?!tienePerfil(r):_catFam==='__aprox'?!!r.perfilAproximado:_catFam==='__sinnotas'?!tieneNotas(r):norm(r.familia).includes(norm(_catFam)));
     return m&&fam&&pasaPerfil(r,{mom:_perf.cat.mom,int:_perf.cat.int})&&(!_catLin||r.linea===_catLin)&&passStockFilter(r._stats,_catStock)&&passProvFilter(r._stats,_catProv)&&passDemandFilter(r._stats,_catDemand);
   });
   sortFragList(list,_catSort);
@@ -2999,7 +3018,7 @@ function buildReporteHTML(conStock){
     <tbody>${rows}</tbody>
   </table>
   <div class="footer">No todo se ve, otras cosas se sienten</div>
-  <div class="app-version-badge">v3.14 perfiles</div>
+  <div class="app-version-badge">v3.15 notas faltantes</div>
 </body></html>`;
 }
 
