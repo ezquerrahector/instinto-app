@@ -151,6 +151,7 @@ nav::-webkit-scrollbar{display:none}
 .smart-filters input{flex:1;min-width:220px;background:var(--bg3)}
 .filtros-mas{margin:-4px 0 10px}.filtros-mas>summary{cursor:pointer;font-size:12px;color:var(--text2);padding:6px 10px;border:1px solid var(--border);border-radius:8px;display:inline-flex;gap:6px;align-items:center;list-style:none;background:var(--bg2)}
 .filtros-mas>summary::-webkit-details-marker{display:none}.filtros-mas[open]>summary{color:var(--gold);border-color:var(--gold);margin-bottom:8px}
+.olf-chip[role=button]{cursor:pointer}
 .filtros-n{background:var(--gold);color:#111;border-radius:999px;font-size:10px;font-weight:700;padding:0 6px}.filtros-n:empty{display:none}
 .quick-bar{position:sticky;top:var(--sticky-top,108px);z-index:40;background:var(--bg);display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 0;margin-bottom:6px}
 .quick-bar::-webkit-scrollbar{display:none}
@@ -197,7 +198,7 @@ nav::-webkit-scrollbar{display:none}
     <div class="logo-icon">IF</div>
     <div>
       <div class="logo-text">Instinto Fragancias</div>
-      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.11 UX móvil</span></div>
+      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.12 filtros olfativos</span></div>
     </div>
   </div>
   <button class="btn-nuevo" onclick="openModal('pedido')">+ Pedido</button>
@@ -278,10 +279,24 @@ nav::-webkit-scrollbar{display:none}
     <span class="section-title">Stock de esencias</span>
   </div>
   <div class="smart-filters">
-    <input type="search" placeholder="Buscar fragancia, diseñador, código, familia o nota..." oninput="filterInvTxt(this.value)"/>
+    <input type="search" placeholder="Buscar nombre, casa, código o nota (ej. vainilla, cuero)…" oninput="filterInvTxt(this.value)"/>
   </div>
   <details class="filtros-mas" id="inv-filtros"><summary>⚙ Filtros y orden <span class="filtros-n" id="inv-filtros-n"></span></summary>
   <div class="smart-filters">
+    <select id="inv-sel-fam" onchange="setPerfilFiltro('inv','fam',this.value)">
+      <option value="">Familia olfativa: todas</option>
+      <option>Fresca</option><option>Dulce</option><option>Floral</option><option>Amaderada</option><option>Aromática</option><option>Oriental</option>
+      <option value="__sin">Sin perfil olfativo</option>
+    </select>
+    <select id="inv-sel-mom" onchange="setPerfilFiltro('inv','mom',this.value)">
+      <option value="">Día / noche: todos</option>
+      <option value="Día">Día</option><option value="Noche">Noche</option><option value="Día y noche">Día y noche (versátil)</option>
+    </select>
+    <select id="inv-sel-int" onchange="setPerfilFiltro('inv','int',this.value)">
+      <option value="">Intensidad: todas</option>
+      <option>Discreta</option><option>Moderada</option><option>Intensa</option>
+    </select>
+
     <select onchange="filterInvLinea(this.value)">
       <option value="">Todas las líneas</option>
       <option>Caballero</option><option>Dama</option><option>Unisex</option><option>Nicho</option>
@@ -373,11 +388,19 @@ nav::-webkit-scrollbar{display:none}
   </div>
   <details class="filtros-mas" id="cat-filtros"><summary>⚙ Filtros y orden <span class="filtros-n" id="cat-filtros-n"></span></summary>
   <div class="smart-filters">
-    <select onchange="filterCatFam(this.value)">
+    <select id="cat-sel-fam" onchange="filterCatFam(this.value)">
       <option value="">Familia olfativa: todas</option>
       <option>Fresca</option><option>Dulce</option><option>Floral</option><option>Amaderada</option><option>Aromática</option><option>Oriental</option>
       <option value="__sin">Sin perfil olfativo</option>
       <option value="__aprox">Perfil por revisar (aproximado)</option>
+    </select>
+    <select id="cat-sel-mom" onchange="setPerfilFiltro('cat','mom',this.value)">
+      <option value="">Día / noche: todos</option>
+      <option value="Día">Día</option><option value="Noche">Noche</option><option value="Día y noche">Día y noche (versátil)</option>
+    </select>
+    <select id="cat-sel-int" onchange="setPerfilFiltro('cat','int',this.value)">
+      <option value="">Intensidad: todas</option>
+      <option>Discreta</option><option>Moderada</option><option>Intensa</option>
     </select>
     <select onchange="filterCatLinea(this.value)">
       <option value="">Todas las líneas</option>
@@ -557,9 +580,9 @@ nav::-webkit-scrollbar{display:none}
 
 <div id="toast"></div>
 
-<script src="assets/safe-sync.js"></script>
-<script src="assets/perfiles-olfativos.js"></script>
-<script src="assets/admin-access.js"></script>
+<script src="assets/safe-sync.js?v=3.12"></script>
+<script src="assets/perfiles-olfativos.js?v=3.12"></script>
+<script src="assets/admin-access.js?v=3.12"></script>
 <script>
 // ── DEFAULTS ──────────────────────────────────────────────────────────────
 const CFG_DEF = {gesencia:30,gfijador:5,pfijador:0.35,gferomonas:3.5,pferomonas:2.00,gperfumol:21.5,pperfumol:0.06,envprov:5,atomizador:17.50,sticker:4.00,pventa:250};
@@ -609,7 +632,7 @@ const escH = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','
 const tienePerfil = r => !!(r && (r.familia||r.notasSalida||r.notasCorazon||r.notasFondo));
 function htmlPerfil(r, compacto){
   if(!tienePerfil(r)) return compacto?'':'<div class="card-sub" style="margin-top:3px;color:var(--text3)">Sin perfil olfativo</div>';
-  const chips=`<div class="olf-chips">${r.perfilAproximado?'<span class="olf-chip soft" title="Familia aproximada, sin notas. Edita la fragancia para confirmarla.">Por revisar</span>':''}${String(r.familia||'').split(',').map(x=>x.trim()).filter(Boolean).map(f=>`<span class="olf-chip">${escH(f)}</span>`).join('')}${r.intensidad?`<span class="olf-chip soft">${escH(r.intensidad)}</span>`:''}${r.momento?`<span class="olf-chip soft">${escH(r.momento)}</span>`:''}</div>`;
+  const chips=`<div class="olf-chips">${r.perfilAproximado?'<span class="olf-chip soft" title="Familia aproximada, sin notas. Edita la fragancia para confirmarla.">Por revisar</span>':''}${String(r.familia||'').split(',').map(x=>x.trim()).filter(Boolean).map(f=>`<span class="olf-chip" role="button" onclick="chipPerfil(event,'fam','${escH(f)}')">${escH(f)}</span>`).join('')}${r.intensidad?`<span class="olf-chip soft" role="button" onclick="chipPerfil(event,'int','${escH(r.intensidad)}')">${escH(r.intensidad)}</span>`:''}${r.momento?`<span class="olf-chip soft" role="button" onclick="chipPerfil(event,'mom','${escH(r.momento)}')">${escH(r.momento)}</span>`:''}</div>`;
   if(compacto) return chips;
   const fila=(t,v)=>v?`<div><b>${t}:</b> ${escH(v)}</div>`:'';
   return chips+((r.notasSalida||r.notasCorazon||r.notasFondo)?`<details class="olf-notas"><summary>Notas olfativas</summary>${fila('Salida',r.notasSalida)}${fila('Corazón',r.notasCorazon)}${fila('Fondo',r.notasFondo)}</details>`:'');
@@ -1477,6 +1500,29 @@ function eliminarPed(id){
 
 // ── INVENTARIO ────────────────────────────────────────────────────────────
 let _invLin='', _invTxt='', _invStock='', _invProv='', _invDemand='', _invSort='smart';
+// Filtros por perfil olfativo (familia, día/noche, intensidad). "Noche" incluye las versátiles "Día y noche".
+const _perf={inv:{fam:'',mom:'',int:''},cat:{fam:'',mom:'',int:''}};
+function pasaPerfil(r,f){
+  if(f.fam){ if(f.fam==='__sin'){ if(tienePerfil(r)) return false; } else if(!norm(r.familia).split(',').map(x=>x.trim()).includes(norm(f.fam))) return false; }
+  if(f.mom){ const m=r.momento||''; if(!(m===f.mom||(f.mom!=='Día y noche'&&m==='Día y noche'))) return false; }
+  if(f.int&&r.intensidad!==f.int) return false;
+  return true;
+}
+function setPerfilFiltro(pre,campo,v){
+  if(pre==='cat'&&campo==='fam'){filterCatFam(v);return;}
+  _perf[pre][campo]=v; pre==='inv'?renderInv():renderCat();
+}
+// Tocar un chip del perfil filtra por ese valor (y vuelve a tocarlo lo quita).
+function chipPerfil(ev,campo,v){
+  ev.stopPropagation();
+  const pre=document.getElementById('catalogo')?.classList.contains('active')?'cat':'inv';
+  const actual=pre==='cat'&&campo==='fam'?_catFam:_perf[pre][campo];
+  const nuevo=actual===v?'':v;
+  const sel=document.getElementById(pre+'-sel-'+campo); if(sel) sel.value=nuevo;
+  const det=document.getElementById(pre+'-filtros'); if(det&&nuevo) det.open=true;
+  setPerfilFiltro(pre,campo,nuevo);
+  if(nuevo) toast('Filtrando: '+v+' · tócalo otra vez para quitar');
+}
 function contarFiltros(pre,vals){const el=document.getElementById(pre+'-filtros-n');if(el){const n=vals.filter(Boolean).length;el.textContent=n?String(n):'';}}
 function filterInvLinea(v){_invLin=v;renderInv();}
 function filterInvTxt(v){_invTxt=(v||'').toLowerCase();renderInv();}
@@ -1566,13 +1612,13 @@ function renderFragPills(st){
 }
 function renderInv(){
   _apartadosCache=null;
-  contarFiltros('inv',[_invLin,_invStock,_invProv,_invDemand,_invSort!=='smart'?1:0]);
+  contarFiltros('inv',[_invLin,_invStock,_invProv,_invDemand,_invSort!=='smart'?1:0,_perf.inv.fam,_perf.inv.mom,_perf.inv.int]);
   let list=cat.map(r=>({...r,_stats:fragStats(r)}));
 
   list=list.filter(r=>{
     const matchLin=!_invLin||r.linea===_invLin;
-    const matchTxt=!_invTxt||[r.referencia,r.disenador,r.id,r.base,r.familia,r.notasSalida,r.notasCorazon,r.notasFondo].some(v=>norm(v).includes(norm(_invTxt)));
-    return matchLin&&matchTxt&&passStockFilter(r._stats,_invStock)&&passProvFilter(r._stats,_invProv)&&passDemandFilter(r._stats,_invDemand);
+    const matchTxt=!_invTxt||[r.referencia,r.disenador,r.id,r.base,r.familia,r.notasSalida,r.notasCorazon,r.notasFondo,r.intensidad,r.momento].some(v=>norm(v).includes(norm(_invTxt)));
+    return matchLin&&matchTxt&&pasaPerfil(r,_perf.inv)&&passStockFilter(r._stats,_invStock)&&passProvFilter(r._stats,_invProv)&&passDemandFilter(r._stats,_invDemand);
   });
 
   sortFragList(list,_invSort);
@@ -1622,11 +1668,11 @@ function filterCatDemand(v){_catDemand=v;renderCat();}
 function sortCat(v){_catSort=v||'az';renderCat();}
 function renderCat(){
   _apartadosCache=null;
-  contarFiltros('cat',[_catLin,_catStock,_catProv,_catDemand,_catFam,_catSort!=='az'?1:0]);
+  contarFiltros('cat',[_catLin,_catStock,_catProv,_catDemand,_catFam,_catSort!=='az'?1:0,_perf.cat.mom,_perf.cat.int]);
   let list=cat.map(r=>({...r,_stats:fragStats(r)})).filter(r=>{
-    const m=!_catTxt||[r.referencia,r.disenador,r.base,r.id,r.familia,r.notasSalida,r.notasCorazon,r.notasFondo].some(v=>norm(v).includes(norm(_catTxt)));
+    const m=!_catTxt||[r.referencia,r.disenador,r.base,r.id,r.familia,r.notasSalida,r.notasCorazon,r.notasFondo,r.intensidad,r.momento].some(v=>norm(v).includes(norm(_catTxt)));
     const fam=!_catFam||(_catFam==='__sin'?!tienePerfil(r):_catFam==='__aprox'?!!r.perfilAproximado:norm(r.familia).includes(norm(_catFam)));
-    return m&&fam&&(!_catLin||r.linea===_catLin)&&passStockFilter(r._stats,_catStock)&&passProvFilter(r._stats,_catProv)&&passDemandFilter(r._stats,_catDemand);
+    return m&&fam&&pasaPerfil(r,{mom:_perf.cat.mom,int:_perf.cat.int})&&(!_catLin||r.linea===_catLin)&&passStockFilter(r._stats,_catStock)&&passProvFilter(r._stats,_catProv)&&passDemandFilter(r._stats,_catDemand);
   });
   sortFragList(list,_catSort);
   const cp=ce=>costoProd(ce);
@@ -2947,7 +2993,7 @@ function buildReporteHTML(conStock){
     <tbody>${rows}</tbody>
   </table>
   <div class="footer">No todo se ve, otras cosas se sienten</div>
-  <div class="app-version-badge">v3.11 UX móvil</div>
+  <div class="app-version-badge">v3.12 filtros olfativos</div>
 </body></html>`;
 }
 
