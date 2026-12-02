@@ -88,12 +88,14 @@ function createShippingClient({credentials,fetchImpl=fetch,now=Date.now}) {
     catch(e){if(e.status===401)cached=null;throw e;} // Do not blindly replay a timed-out POST.
   }
   const text=(v,n=120)=>typeof v==='string'?v.trim().slice(0,n):'';
+  // 'In Transit' / 'IN_TRANSIT' / 'in-transit' → 'in_transit'
+  const normStatus=v=>typeof v==='string'?v.trim().toLowerCase().replace(/[\s-]+/g,'_').slice(0,60):'';
   function shipmentView(body) {
     const d=body?.data,a=d?.attributes;
     if(!d||typeof d.id!=='string'||!ID.test(d.id))throw Error('invalid_provider_response');
     const pkgs=(Array.isArray(body.included)?body.included:[]).filter(x=>x?.type==='package').map(x=>({
       id:String(x.id),trackingNumber:text(x.attributes?.tracking_number,80)||null,labelUrl:text(x.attributes?.label_url,600)||null,
-      trackingStatus:text(x.attributes?.tracking_status,60)||null,trackingUrl:text(x.attributes?.tracking_url_provider,600)||null}));
+      trackingStatus:normStatus(x.attributes?.tracking_status)||null,trackingUrl:text(x.attributes?.tracking_url_provider,600)||null}));
     return {id:d.id,workflowStatus:text(a?.workflow_status,60),paymentStatus:text(a?.payment_status,60),
       carrier:text(a?.carrier_name,60),masterTrackingNumber:text(a?.master_tracking_number,80)||null,
       totalCents:cents(a?.total),errorCode:text(a?.error_code,80)||null,errorMessage:text(a?.error_message,300)||null,packages:pkgs};
@@ -155,8 +157,14 @@ function createShippingClient({credentials,fetchImpl=fetch,now=Date.now}) {
     async tracking(trackingNumber,carrier) {
       if(!/^[A-Za-z0-9-]{4,60}$/.test(String(trackingNumber))||!/^[a-z0-9_-]{2,40}$/i.test(String(carrier)))throw Error('invalid_tracking');
       const out=await authorized('/api/v1/shipments/tracking?tracking_number='+encodeURIComponent(trackingNumber)+'&carrier_name='+encodeURIComponent(carrier),{method:'GET'});
-      const a=out?.data?.attributes||{};
-      return {status:text(a.status,60),description:text(a.description,300),location:text(a.location,120),date:text(a.date,40)};
+      // Respuesta tolerante: objeto o lista, estatus en status/tracking_status y último evento como respaldo.
+      const d=Array.isArray(out?.data)?out.data[0]:out?.data;
+      const a=d?.attributes||out?.attributes||out||{};
+      const ev=[a.events,a.tracking_events,a.history,a.checkpoints].find(Array.isArray)||[];
+      const last=ev.length?ev[ev.length-1]:{};
+      return {status:normStatus(a.status||a.tracking_status||last.status||last.tracking_status),
+        description:text(a.description||last.description||last.status_description,300),
+        location:text(a.location||last.location,120),date:text(a.date||last.date||last.updated_at,40)};
     },
     async schedulePickup({shipmentIds,packages,totalWeightKg,from,to}) {
       const out=await authorized('/api/v2/pickups',{method:'POST',body:JSON.stringify({pickup:{shipment_ids:shipmentIds,

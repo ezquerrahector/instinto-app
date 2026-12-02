@@ -272,7 +272,9 @@ function card(p){
    else if(pk?.state==='scheduled'){hint=`Recolección programada ${fmtDate(pk.date)} de ${pk.from} a ${pk.to}. Ten la caja lista con la guía pegada.`;}
    else{hint=pk?.state==='failed'?`La paquetería rechazó la recolección: ${pk.providerDetail||pk.error||''}`:'Imprime y pega la guía. Programa la recolección o llévalo a sucursal.';
      primary=h('button',{class:'btn gold',type:'button',onclick:e=>pickupDialog(p,e.target)},'Programar recolección')}}
- else if(st==='camino')hint=`${TRACK[s?.trackingStatus]||'En tránsito'}${s?.trackingDetail?' · '+s.trackingDetail:''}`;
+ else if(st==='camino')hint=`${TRACK[s?.trackingStatus]||s?.trackingStatus||'En tránsito'}${s?.trackingDetail?' · '+s.trackingDetail:''}`;
+ if(s?.state==='label_ready'&&s?.trackingError&&(s.trackingErrors||0)>=2)hint=(hint?hint+' ':'')+`⚠ No se ha podido consultar el rastreo (${s.trackingError}). Usa «Actualizar rastreo» o revisa en la paquetería.`;
+ if(s?.trackingCheckedAt&&s?.state==='label_ready')hint=(hint||'')+` · Rastreo consultado ${new Date(s.trackingCheckedAt).toLocaleString('es-MX',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}`;
  else if(st==='entregado')hint='Entregado al cliente.';
  else if(st==='atencion')hint=p.reviewReason?`Revisar: ${why(p.reviewReason)}. Si necesitas ayuda, no generes guía todavía.`:(TRACK[s?.trackingStatus]||'Revisa este pedido.');
  else if(st==='cancelado'){
@@ -294,6 +296,7 @@ function card(p){
    (st==='enviar'||s?.state==='uncertain')&&h('button',{type:'button',onclick:()=>altDialog(p)},'🚚 Elegir otra paquetería'),
    (st==='enviar'||s?.state==='uncertain')&&h('button',{type:'button',onclick:()=>linkDialog(p)},'🔗 Vincular guía hecha en Skydropx'),
    trackUrl&&h('a',{href:trackUrl,target:'_blank',rel:'noopener'},'🔎 Rastrear en la paquetería'),
+   s?.state==='label_ready'&&s.trackingStatus!=='delivered'&&h('button',{type:'button',onclick:async e=>{e.target.disabled=true;try{const d=await call('/tracking/refresh',{purchaseId:p.id});toast(d.errors?'⚠ La paquetería no respondió: '+(d.shipment?.trackingError||''):'Rastreo: '+(TRACK[d.shipment?.trackingStatus]||d.shipment?.trackingStatus||'sin cambio'));load(true)}catch(err){toast(err.message)}e.target.disabled=false}},'🔄 Actualizar rastreo'),
    st==='recolectar'&&pk?.state==='scheduled'&&h('button',{type:'button',onclick:e=>pickupDialog(p,e.target)},'📅 Reprogramar recolección'),
    s?.state==='label_ready'&&!IN_TRANSIT.has(s.trackingStatus)&&s.trackingStatus!=='delivered'&&h('button',{class:'danger',type:'button',onclick:e=>cancelLabelDialog(p,e.target)},'Cancelar guía'),
    p.state==='paid'&&h('button',{class:'danger',type:'button',onclick:e=>cancelDialog(p,e.target)},'Cancelar pedido / reembolsar')));
