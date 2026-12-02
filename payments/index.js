@@ -156,6 +156,12 @@ exports.webAdmin = onRequest({region: REGION, timeoutSeconds: 60, memory: '256Mi
     if (path === '/label/link' && req.method === 'POST') return res.json(await actions.linkLabel({...ctx, shipping: shipping()}));
     if (path === '/label/cancel' && req.method === 'POST') return res.json(await actions.cancelLabel({...ctx, shipping: shipping()}));
     if (path === '/cancel' && req.method === 'POST') return res.json(await actions.cancelPurchase({...ctx, mp: await mpClient(), shipping: shipping()}));
+    if (path === '/tracking/refresh' && req.method === 'POST') {
+      const id = String(req.body?.purchaseId || '');
+      if (!/^w[a-f0-9]{8,40}$/.test(id)) return res.status(400).json({error: 'invalid_request'});
+      const r = await maintenance.refreshTracking({db, shipping: shipping(), purchaseId: id, everyMs: 0});
+      return res.json({...r, shipment: (await db.doc('instinto_web_purchases/' + id).get()).data()?.shipment || null});
+    }
     if (path === '/pickup' && req.method === 'POST') return res.json(await actions.schedulePickup({...ctx, shipping: shipping()}));
     if (path === '/alert/resolve' && req.method === 'POST') return res.json(await actions.resolveAlert(ctx));
     if (path === '/coupons' && req.method === 'GET') return res.json(await actions.listCoupons(ctx));

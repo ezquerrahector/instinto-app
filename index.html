@@ -149,6 +149,7 @@ nav::-webkit-scrollbar{display:none}
 .smart-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .smart-filters select,.smart-filters input{font-size:12px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--text)}
 .smart-filters input{flex:1;min-width:220px;background:var(--bg3)}
+.rango-tabs{display:flex;gap:4px}.rango-tabs button{font-size:11px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:var(--bg2);color:var(--text2);cursor:pointer}.rango-tabs button.active{background:var(--gold);color:#111;border-color:var(--gold);font-weight:700}
 .smart-hint{font-size:11px;color:var(--text2);line-height:1.35;margin:-4px 0 10px}
 .card.stock-low-30{border-color:rgba(240,192,64,.78)!important;background:linear-gradient(135deg,rgba(240,192,64,.18),rgba(240,192,64,.055)),var(--bg2)!important;box-shadow:0 0 0 1px rgba(240,192,64,.18) inset}
 .card.stock-low-30 .inv-stock{color:var(--amber)!important}
@@ -186,7 +187,7 @@ nav::-webkit-scrollbar{display:none}
     <div class="logo-icon">IF</div>
     <div>
       <div class="logo-text">Instinto Fragancias</div>
-      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.9 orden corregido</span></div>
+      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.10 stock libre</span></div>
     </div>
   </div>
   <button class="btn-nuevo" onclick="openModal('pedido')">+ Pedido</button>
@@ -264,15 +265,15 @@ nav::-webkit-scrollbar{display:none}
     <span class="section-title">Stock de esencias</span>
   </div>
   <div class="smart-filters">
-    <input type="search" placeholder="Buscar fragancia, diseñador, código o base..." oninput="filterInvTxt(this.value)"/>
+    <input type="search" placeholder="Buscar fragancia, diseñador, código, familia o nota..." oninput="filterInvTxt(this.value)"/>
     <select onchange="filterInvLinea(this.value)">
       <option value="">Todas las líneas</option>
       <option>Caballero</option><option>Dama</option><option>Unisex</option><option>Nicho</option>
     </select>
     <select onchange="filterInvStock(this.value)">
       <option value="">Todo el inventario</option>
-      <option value="con">Con stock</option>
-      <option value="sin">Sin stock</option>
+      <option value="con">Con stock libre</option>
+      <option value="sin">Sin stock libre</option>
       <option value="low30">30g o menos</option>
       <option value="less30">Menos de 30g</option>
       <option value="low60">60g o menos</option>
@@ -300,7 +301,7 @@ nav::-webkit-scrollbar{display:none}
       <option value="az">Nombre A-Z</option>
     </select>
   </div>
-  <div class="smart-hint">Tip: usa “Oportunidad de resurtido” para ver arriba fragancias pedidas por clientes, con 60g o menos y que todavía no están solicitadas al proveedor.</div>
+  <div class="smart-hint">El número grande es el stock <b>libre</b>: físico menos lo apartado por pedidos de clientes que aún no se elaboran. “Oportunidad de resurtido” sube las fragancias con demanda, 60 g libres o menos y sin pedido al proveedor.</div>
   <div id="inv-list"></div>
 </div>
 
@@ -722,7 +723,7 @@ function renderDash(){
   const costoMatTot=materiales.reduce((s,m)=>(parseFloat(m.stockActual)||0)*(parseFloat(m.costo)||0)+s,0);
   const matAlertas=materiales.filter(m=>(parseFloat(m.stockActual)||0)<=(parseFloat(m.alerta)||0)).length;
 
-  // Ventas por mes (últimos 6 meses)
+  // Ventas por mes (todo el historial; el rango visible se elige con _dashRango)
   const meses={};
   const mesesCount={};
   ent.forEach(p=>{
@@ -743,8 +744,21 @@ function renderDash(){
       mesesCount[mes]=(mesesCount[mes]||0)+1;
     }
   });
-  const mesesKeys=Object.keys(meses).sort().slice(-6);
+  // Rellenar meses sin ventas para que la línea de tiempo sea continua desde el primer pedido.
+  const mesesOrd=Object.keys(meses).sort();
+  if(mesesOrd.length){
+    let [y,m]=mesesOrd[0].split('-').map(Number);
+    const hoy=new Date(), fin=hoy.getFullYear()*12+hoy.getMonth()+1;
+    const last=mesesOrd[mesesOrd.length-1].split('-').map(Number), finK=Math.max(fin,last[0]*12+last[1]);
+    while(y*12+m<=finK){const k=`${y}-${String(m).padStart(2,'0')}`;if(meses[k]===undefined){meses[k]=0;mesesCount[k]=0;}m++;if(m>12){m=1;y++;}}
+  }
+  const rango=window._dashRango||'todo';
+  const allKeys=Object.keys(meses).sort();
+  const mesesKeys=rango==='6'?allKeys.slice(-6):rango==='12'?allKeys.slice(-12):allKeys;
   const maxVenta=Math.max(...mesesKeys.map(k=>meses[k]),1);
+  const totRango=mesesKeys.reduce((a,k)=>a+meses[k],0), uniRango=mesesKeys.reduce((a,k)=>a+(mesesCount[k]||0),0);
+  const conVenta=mesesKeys.filter(k=>meses[k]>0).length||1;
+  const mejorMes=mesesKeys.reduce((b,k)=>meses[k]>(meses[b]||0)?k:b,mesesKeys[0]);
 
   // Pedidos por línea
   const porLinea={Caballero:0,Dama:0,Unisex:0,Nicho:0};
@@ -777,8 +791,13 @@ function renderDash(){
   // Gráfica ventas por mes
   const barChart = mesesKeys.length ? `
     <div style="margin-bottom:20px">
-      <div class="section-title" style="margin-bottom:10px">Ventas por mes</div>
-      <div style="display:flex;align-items:flex-end;gap:6px;height:100px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:10px 10px 0">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+        <div class="section-title">Ventas por mes</div>
+        <div class="rango-tabs">${[['6','6M'],['12','12M'],['todo','Todo']].map(([v,t])=>`<button class="${rango===v?'active':''}" onclick="window._dashRango='${v}';renderDash()">${t}</button>`).join('')}</div>
+      </div>
+      <div class="card-sub" style="margin-bottom:8px">${fmt(totRango)} · ${uniRango} perfume${uniRango!==1?'s':''} · promedio ${fmt(totRango/conVenta)}/mes con venta${mejorMes&&meses[mejorMes]>0?` · mejor mes ${mejorMes}`:''}</div>
+      <div id="ventas-mes-scroll" style="overflow-x:auto;-webkit-overflow-scrolling:touch;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius)">
+      <div style="display:flex;align-items:flex-end;gap:6px;height:118px;padding:10px 10px 0;min-width:${mesesKeys.length*46}px">
         ${mesesKeys.map(k=>{
           const h=Math.round((meses[k]/maxVenta)*70);
           const partes=k.split('-');
@@ -786,12 +805,13 @@ function renderDash(){
           const anio=(partes[0]||'').slice(2);
           const mNames=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
           return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;justify-content:flex-end;height:100%;cursor:pointer" onclick="verDetalleMes('${k}')" title="Ver detalle">
-            <div style="font-size:9px;color:var(--gold);font-weight:600">${fmt(meses[k]).replace('$','')}</div>
+            <div style="font-size:9px;color:var(--gold);font-weight:600;white-space:nowrap">${meses[k]>0?(meses[k]>=10000?(meses[k]/1000).toFixed(1)+'k':fmt(meses[k]).replace('$','')):''}</div>
             <div style="width:80%;height:${h}px;background:var(--gold);border-radius:3px 3px 0 0;min-height:3px;transition:opacity 0.15s" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=1"></div>
             <div style="font-size:9px;color:var(--text2);padding:2px 0">${mNames[mes-1]||mes} ${anio}</div>
             <div style="font-size:9px;color:var(--text3)">${mesesCount[k]} perfume${mesesCount[k]!==1?'s':''}</div>
           </div>`;
         }).join('')}
+      </div>
       </div>
     </div>` : '';
 
@@ -916,6 +936,7 @@ function renderDash(){
         <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">${bEst(p.estatus)}<span class="ganancia-pill">${fmt(ganancia(p))}</span></div>
       </div>
     </div>`).join('')}`;
+  {const sc=document.getElementById('ventas-mes-scroll');if(sc)sc.scrollLeft=sc.scrollWidth;}
 }
 
 // ── PEDIDOS ───────────────────────────────────────────────────────────────
@@ -1401,10 +1422,32 @@ function filterInvProv(v){_invProv=v;renderInv();}
 function filterInvDemand(v){_invDemand=v;renderInv();}
 function sortInv(v){_invSort=v||'smart';renderInv();}
 
+// Gramos comprometidos por pedidos de clientes que aún no se elaboran (la esencia se descuenta
+// hasta "Elaborado"). Los pedidos Web pagados ya traen la esencia descontada y no se cuentan doble.
+let _apartadosCache=null;
+function gramosApartados(){
+  if(_apartadosCache) return _apartadosCache;
+  const map={};
+  peds.forEach(p=>{
+    if(p.cliente==='Para stock'||p.esenciaDescontada===true) return;
+    if(p.estatus!=='Pedido'&&p.estatus!=='Comprado proveedor') return;
+    const cod=(p.codigo||'').trim(); if(!cod||cod==='OTRO') return;
+    const g=parseFloat(p.gramosEsencia)||parseFloat(cfg.gesencia)||30;
+    (map[cod]??={g:0,n:0}); map[cod].g+=g; map[cod].n++;
+  });
+  _apartadosCache=map;
+  setTimeout(()=>{_apartadosCache=null;},0); // válido solo durante el render en curso
+  return map;
+}
 function fragStats(r){
   const cod=(r.id||'').trim();
   const ref=norm(r.referencia||'');
-  const rest=Math.max(0,parseFloat(r.stockGramos)||0);
+  const fisico=Math.max(0,parseFloat(r.stockGramos)||0);
+  const ap=gramosApartados()[cod]||{g:0,n:0};
+  const apartado=Math.round(ap.g*100)/100, nApartados=ap.n;
+  // "rest" = existencia LIBRE para vender; es la que usan filtros, alertas y orden.
+  const rest=Math.max(0,Math.round((fisico-apartado)*100)/100);
+  const faltante=Math.max(0,Math.round((apartado-fisico)*100)/100);
   const pedidosCliente=peds.filter(p=>{
     if(p.cliente==='Para stock') return false;
     const pcod=(p.codigo||'').trim();
@@ -1416,8 +1459,8 @@ function fragStats(r){
   const provActivo=prov.some(p=>p.estatus==='Pedido'||p.estatus==='Comprado proveedor');
   const provComprado=prov.some(p=>p.estatus==='Comprado proveedor');
   const provPendiente=prov.some(p=>p.estatus==='Pedido');
-  const oportunidad=pedidosHist>0 && rest<=60 && !provActivo;
-  return {rest,pedidosHist,usado,provActivo,provComprado,provPendiente,oportunidad};
+  const oportunidad=(pedidosHist>0 && rest<=60 && !provActivo) || (faltante>0 && !provActivo);
+  return {rest,fisico,apartado,nApartados,faltante,pedidosHist,usado,provActivo,provComprado,provPendiente,oportunidad};
 }
 function passStockFilter(st,val){
   return !val||(val==='con'&&st.rest>0)||(val==='sin'&&st.rest===0)||(val==='low30'&&st.rest<=30)||(val==='less30'&&st.rest<30)||(val==='low60'&&st.rest<=60);
@@ -1431,6 +1474,7 @@ function passDemandFilter(st,val){
 function sortFragList(list,mode){
   const smartScore=r=>{
     const st=r._stats;
+    if(st.faltante>0&&!st.provActivo) return -1;
     if(st.oportunidad) return 0;
     if(st.rest<=30) return 1;
     if(st.provActivo) return 2;
@@ -1450,40 +1494,49 @@ function sortFragList(list,mode){
 function renderFragPills(st){
   return `<div class="frag-meta-row">
     <span class="frag-pill ${st.pedidosHist>1?'hot':st.pedidosHist>0?'blue':''}">🧾 ${st.pedidosHist} pedido${st.pedidosHist!==1?'s':''} histórico${st.pedidosHist!==1?'s':''}</span>
-    ${st.rest<=30?`<span class="frag-pill warn">⚠ 30g o menos</span>`:''}
+    ${st.nApartados?`<span class="frag-pill warn" title="Pedidos de clientes aún no elaborados">⏳ ${st.apartado}g apartados (${st.nApartados} pedido${st.nApartados!==1?'s':''})</span>`:''}
+    ${st.faltante>0?`<span class="frag-pill hot">⛔ Faltan ${st.faltante}g para surtir</span>`:''}
+    ${st.rest<=30&&!st.faltante?`<span class="frag-pill warn">⚠ 30g o menos</span>`:''}
     ${st.rest>30&&st.rest<=60?`<span class="frag-pill warn">⚠ 60g o menos</span>`:''}
     ${st.provActivo?`<span class="frag-pill good">📦 Ya solicitado al proveedor</span>`:`<span class="frag-pill">Sin pedido proveedor</span>`}
   </div>`;
 }
 function renderInv(){
+  _apartadosCache=null;
   let list=cat.map(r=>({...r,_stats:fragStats(r)}));
 
   list=list.filter(r=>{
     const matchLin=!_invLin||r.linea===_invLin;
-    const matchTxt=!_invTxt||norm(r.referencia).includes(norm(_invTxt))||norm(r.disenador).includes(norm(_invTxt))||norm(r.id).includes(norm(_invTxt))||norm(r.base).includes(norm(_invTxt));
+    const matchTxt=!_invTxt||[r.referencia,r.disenador,r.id,r.base,r.familia,r.notasSalida,r.notasCorazon,r.notasFondo].some(v=>norm(v).includes(norm(_invTxt)));
     return matchLin&&matchTxt&&passStockFilter(r._stats,_invStock)&&passProvFilter(r._stats,_invProv)&&passDemandFilter(r._stats,_invDemand);
   });
 
   sortFragList(list,_invSort);
 
   document.getElementById('inv-list').innerHTML=list.map(r=>{
-    const st=r._stats, rest=st.rest, usado=st.usado;
-    const ini=rest+usado;
-    const pct=ini>0?Math.min(100,Math.round(rest/ini*100)):0;
+    const st=r._stats, rest=st.rest;
+    // Barra: verde = libre, ámbar = apartado; escala sobre el físico (mínimo 120 g para que 30 g se vea bajo).
+    const escala=Math.max(st.fisico,st.apartado,120);
+    const pLibre=Math.round(rest/escala*100), pAp=Math.round(Math.min(st.apartado,st.fisico)/escala*100);
     const cls=rest===0?'out':rest<=30?'low':'ok';
+    const lineaStock=st.apartado>0
+      ? `Físico ${st.fisico}g · Apartado ${st.apartado}g · <b>Libre ${rest}g</b>`
+      : `Disponible ${rest}g`;
     return `<div class="card ${rest<=30?'stock-low-30':''}">
       <div class="card-top">
         <div style="flex:1;min-width:0">
           <div class="card-name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.referencia}</div>
           <div class="card-sub">${r.disenador} · ${r.id} · ${bLin(r.linea)}</div>
-          ${htmlPerfil(r,true)}
-          <div class="card-sub" style="margin-top:2px">Disponible ${rest}g · Pedido por clientes ${st.pedidosHist} vez${st.pedidosHist!==1?'es':''} · Consumo estimado ${usado}g</div>
+          ${r.base?`<div class="card-sub" style="font-style:italic;margin-top:2px">${escH(r.base)}</div>`:''}
+          ${htmlPerfil(r,false)}
+          <div class="card-sub" style="margin-top:4px">${lineaStock} · Pedida ${st.pedidosHist} ${st.pedidosHist===1?'vez':'veces'} (≈${st.usado}g)</div>
           ${renderFragPills(st)}
-          ${st.oportunidad?`<div class="resurtido-alert">Oportunidad: se ha pedido por clientes, tiene ${rest}g y aún no está solicitado al proveedor.</div>`:''}
-          <div class="inv-bar-wrap"><div class="inv-bar ${cls}" style="width:${pct}%"></div></div>
+          ${st.faltante>0&&!st.provActivo?`<div class="resurtido-alert" style="color:var(--red)">Hay pedidos de clientes sin esencia suficiente: faltan ${st.faltante}g. Pide al proveedor.</div>`
+            :st.oportunidad?`<div class="resurtido-alert">Oportunidad: se ha pedido por clientes, quedan ${rest}g libres y aún no está solicitado al proveedor.</div>`:''}
+          <div class="inv-bar-wrap" style="display:flex" title="Verde: libre · Ámbar: apartado"><div class="inv-bar ${cls}" style="width:${pLibre}%;border-radius:0"></div><div class="inv-bar low" style="width:${pAp}%;border-radius:0;opacity:.75"></div></div>
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0">
-          <div class="inv-stock ${cls}" style="margin-left:12px">${rest}g</div>
+          <div class="inv-stock ${cls}" style="margin-left:12px;text-align:right">${rest}g<div style="font-size:10px;font-weight:500;color:var(--text3)">${st.apartado>0?'libre':'disponible'}</div></div>
           <button class="btn btn-sm btn-blue" onclick="openModal('stock','${r.id}')">✏ Stock</button>
           ${st.provActivo
             ? `<span style="font-size:11px;color:var(--text2);background:var(--bg4);padding:2px 7px;border-radius:4px">En pedido</span>`
@@ -1504,6 +1557,7 @@ function filterCatProv(v){_catProv=v;renderCat();}
 function filterCatDemand(v){_catDemand=v;renderCat();}
 function sortCat(v){_catSort=v||'az';renderCat();}
 function renderCat(){
+  _apartadosCache=null;
   let list=cat.map(r=>({...r,_stats:fragStats(r)})).filter(r=>{
     const m=!_catTxt||[r.referencia,r.disenador,r.base,r.id,r.familia,r.notasSalida,r.notasCorazon,r.notasFondo].some(v=>norm(v).includes(norm(_catTxt)));
     const fam=!_catFam||(_catFam==='__sin'?!tienePerfil(r):_catFam==='__aprox'?!!r.perfilAproximado:norm(r.familia).includes(norm(_catFam)));
@@ -1520,7 +1574,7 @@ function renderCat(){
           <div class="card-sub">${r.disenador} · ${r.id}</div>
           ${r.base?`<div class="card-sub" style="font-style:italic;margin-top:2px">${r.base}</div>`:''}
           ${htmlPerfil(r,false)}
-          <div class="card-sub" style="margin-top:3px">Stock ${st.rest}g · Pedidos históricos ${st.pedidosHist}</div>
+          <div class="card-sub" style="margin-top:3px">${st.apartado>0?`Stock libre ${st.rest}g (físico ${st.fisico}g, apartado ${st.apartado}g)`:`Stock ${st.rest}g`} · Pedidos históricos ${st.pedidosHist}</div>
           ${renderFragPills(st)}
           ${st.oportunidad?`<div class="resurtido-alert">Oportunidad de resurtido: baja existencia, con demanda y sin pedido al proveedor.</div>`:''}
         </div>
@@ -2823,7 +2877,7 @@ function buildReporteHTML(conStock){
     <tbody>${rows}</tbody>
   </table>
   <div class="footer">No todo se ve, otras cosas se sienten</div>
-  <div class="app-version-badge">v3.9 orden corregido</div>
+  <div class="app-version-badge">v3.10 stock libre</div>
 </body></html>`;
 }
 

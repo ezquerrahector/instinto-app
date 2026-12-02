@@ -122,20 +122,35 @@ async function labelReadyHandler(task, {db, now, mailerFactory}) {
 }
 
 const TRACK_STAGE_OF = {picked_up: 'transit', in_transit: 'transit', last_mile: 'out', delivered_to_branch: 'branch', delivered: 'delivered',
-  delivery_attempt: 'problem', exception: 'problem', retained: 'problem', in_return: 'problem'};
+  delivery_attempt: 'problem', exception: 'problem', retained: 'problem', in_return: 'problem',
+  // Variantes que algunas paqueterías reportan vía Skydropx
+  collected: 'transit', on_transit: 'transit', out_for_delivery: 'out', on_delivery: 'out', at_branch: 'branch', ready_for_pickup: 'branch'};
 async function trackingUpdateHandler(task, {db, now, mailerFactory}) {
   if (mailerFactory) await require('./email').sendTrackingEmail({db, mailerFactory, purchaseId: task.purchaseId, stage: task.stage, now});
 }
-async function refreshTracking({db, shipping, now = Date.now(), limit = 20}) {
-  const snap = await db.collection('instinto_web_purchases').where('shipment.state', '==', 'label_ready').limit(limit).get();
-  let updated = 0;
+async function refreshTracking({db, shipping, now = Date.now(), limit = 40, everyMs = 30 * 60000, purchaseId = null}) {
+  // purchaseId: actualización manual desde el panel (sin esperar el ciclo).
+  const snap = purchaseId
+    ? {docs: [await db.doc('instinto_web_purchases/' + purchaseId).get()].filter(d => d.exists && d.data().shipment?.state === 'label_ready')}
+    : await db.collection('instinto_web_purchases').where('shipment.state', '==', 'label_ready').limit(limit).get();
+  let updated = 0, errors = 0;
   for (const doc of snap.docs) {
     const s = doc.data().shipment;
-    if (s.trackingStatus === 'delivered' || (s.trackingCheckedAt || 0) > now - 90 * 60000) continue;
+    if (s.trackingStatus === 'delivered' || (s.trackingCheckedAt || 0) > now - everyMs) continue;
     try {
-      const t = await shipping.tracking(s.trackingNumber, s.carrier);
-      await doc.ref.update({'shipment.trackingStatus': t.status || s.trackingStatus || null, 'shipment.trackingDetail': t.description || '',
-        'shipment.trackingCheckedAt': now});
+      // 1) Endpoint de rastreo por número; 2) si no trae estatus y la guía es de Skydropx, el estatus del paquete.
+      let t = {};
+      try { t = await shipping.tracking(s.trackingNumber, String(s.carrier || '').trim().toLowerCase().replace(/\s+/g, '_')); } catch (e) { t = {error: e.message}; }
+      if (!t.status && s.id && shipping.getShipment) {
+        const sh = await shipping.getShipment(s.id).catch(() => null);
+        const pk = sh?.packages?.find(x => x.trackingNumber === s.trackingNumber) || sh?.packages?.[0];
+        if (pk?.trackingStatus) t = {...t, status: pk.trackingStatus};
+      }
+      t.status = String(t.status || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+      if (!t.status) throw Error(t.error || 'tracking_without_status');
+      await doc.ref.update({'shipment.trackingStatus': t.status, 'shipment.trackingDetail': t.description || s.trackingDetail || '',
+        'shipment.trackingCheckedAt': now, 'shipment.trackingError': null, 'shipment.trackingErrors': 0,
+        ...(t.status !== s.trackingStatus ? {'shipment.trackingChangedAt': now} : {})});
       // Correo de seguimiento al cliente (copia a INSTINTO) solo cuando cambia de etapa; uno por etapa.
       const stage = TRACK_STAGE_OF[t.status];
       if (stage && t.status !== s.trackingStatus)
@@ -143,9 +158,15 @@ async function refreshTracking({db, shipping, now = Date.now(), limit = 20}) {
       if (['exception', 'in_return', 'retained', 'destroyed', 'delivery_attempt'].includes(t.status))
         await alert(db, 'tracking_' + doc.id, {type: 'shipping_exception', purchaseId: doc.id, status: t.status, detail: t.description}, now);
       updated++;
-    } catch { /* siguiente ciclo */ }
+    } catch (e) {
+      // Antes el error se descartaba en silencio: ahora queda visible y alerta tras 3 ciclos fallidos.
+      errors++;
+      const n = (s.trackingErrors || 0) + 1;
+      await doc.ref.update({'shipment.trackingCheckedAt': now, 'shipment.trackingError': String(e.message || e).slice(0, 200), 'shipment.trackingErrors': n}).catch(() => {});
+      if (n >= 3) await alert(db, 'tracking_err_' + doc.id, {type: 'tracking_unavailable', purchaseId: doc.id, reason: String(e.message || e).slice(0, 200)}, now);
+    }
   }
-  return {updated};
+  return {updated, errors};
 }
 
 // Integridad: cada compra pagada debe tener exactamente sus pedidos Web en instinto/datos,
@@ -172,4 +193,4 @@ async function verifyIntegrity({db, now = Date.now()}) {
   return {checked: snap.size, issues: issues.length};
 }
 
-module.exports = {alert, reconcileOpenPurchases, releaseReservation, processOutbox, purchasePaidHandler, labelReadyHandler, trackingUpdateHandler, refreshTracking, verifyIntegrity};
+module.exports = {TRACK_STAGE_OF, alert, reconcileOpenPurchases, releaseReservation, processOutbox, purchasePaidHandler, labelReadyHandler, trackingUpdateHandler, refreshTracking, verifyIntegrity};
