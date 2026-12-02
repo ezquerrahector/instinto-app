@@ -10103,9 +10103,35 @@ const P2 = {
 1
 ]
 };
+// Tercera tanda (dic 2026): fragancias que quedaban "Sin perfil". Las de notas completas vienen de
+// fichas públicas de la marca/tiendas; las marcadas con 1 son APROXIMADAS (familia, intensidad y momento).
+const P3 = {
+'KAYALI|VANILLA CANDY ROCK SUGAR 42':['Dulce','Pera confitada, chicle','Crema de vainilla, caramelo blanco, malvavisco','Haba tonka, sándalo, pachulí, vetiver, azúcar cande',2,'b'],
+'KAYALI|VAINILLA ROYALE SUGARED PATCHOULI 64':['Dulce, Oriental','Orquídea de vainilla, jazmín, ron dorado','Infusión de vainilla, haba tonka','Azúcar morena, pachulí azucarado, almizcle, ámbar, oud',3,'n'],
+'KAYALI|OUDGASM CAF OUD 19 EAU DE PARFUM INTENSE':['Oriental, Dulce','Capuchino, bergamota, mandarina','Rosa damascena, geranio','Vainilla, almizcle blanco, pachulí, oud',3,'n'],
+'KAYALI|OUDGASM TOBACCO OUD 04 EAU DE PARFUM INTENSE':['Oriental, Amaderada','Mandarina, salvia, ciruela, miel blanca, geranio','Clavo, azafrán','Tabaco, pachulí, vainilla, benjuí, praliné, oud',3,'n'],
+'PENHALIGONS|THE WORLD ACCORDING TO ARTHUR':['Oriental, Amaderada','Incienso, vainilla, toronja','Ambreta, salvia esclarea','Haba tonka, incienso',2,'b'],
+'ARMAF|ODYSSEY MEGA MAN':['Fresca, Aromática','Naranja, bergamota, limón, jengibre, menta','Piña, salvia, enebro, geranio','Haba tonka, cedro, almizcle, vetiver',2,'d'],
+'ALEJANDRO SANZ|MI ACORDE':['Floral, Dulce','Durazno, bergamota','Iris, jazmín sambac, flor de naranjo, peonía blanca','',2,'d'],
+'ALEJANDRO SANZ|MI ACORDE EL':['Aromática, Fresca','Manzana, piña, cardamomo','Enebro, haba tonka','Cedro, vetiver',2,'b'],
+'CARLO CORINTO|315':['Aromática, Amaderada','','','',2,'b',1],
+'CARLO CORINTO|FARE FOLLIE':['Floral, Dulce','','','',2,'d',1],
+'KAJAL|DAHAB':['Floral, Oriental','','','',3,'n',1],
+'KAJAL|ICAN':['Oriental, Floral','','','',3,'n',1],
+'AI HARAMAIN|HANEE AL':['Oriental, Amaderada','','','',3,'n',1],
+'IBERCHEM|IBERCHEM':['Oriental, Dulce','','','',3,'n',1],
+'DEFINEME CS|KEN':['Aromática, Fresca','','','',2,'d',1],
+'LULLA Y LILY|LULLA Y LILY EAU DE COLOGNE':['Fresca, Floral','','','',1,'d',1],
+'BHARARA|NICHE FEMME EDP':['Floral, Dulce','','','',2,'b',1],
+'CREACIONES IGUAZU|ONE BOY':['Fresca, Aromática','','','',2,'d',1],
+'RAFAEL MARQUEZ|RAFAEL MARQUEZ':['Fresca, Aromática','','','',2,'d',1],
+'RASASI|RASASI':['Floral, Oriental','','','',2,'b',1],
+'COLGATE PALMOLIVE|STEFANO BLACK':['Aromática, Fresca','','','',2,'b',1],
+'YUYA|TRUE':['Floral, Dulce','','','',2,'d',1]
+};
 const key=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9 ]+/g,'').replace(/\s+/g,' ').trim();
 const INT=['','Discreta','Moderada','Intensa'], MOM={d:'Día',n:'Noche',b:'Día y noche'};
-const table=new Map(Object.entries({...P2,...P}).map(([k,v])=>{const m=k.match(/^(Dama|Caballero|Unisex|Nicho):(.*)$/);const [b,n]=(m?m[2]:k).split('|');
+const table=new Map(Object.entries({...P3,...P2,...P}).map(([k,v])=>{const m=k.match(/^(Dama|Caballero|Unisex|Nicho):(.*)$/);const [b,n]=(m?m[2]:k).split('|');
   const o={familia:v[0],notasSalida:v[1],notasCorazon:v[2],notasFondo:v[3],intensidad:INT[v[4]],momento:MOM[v[5]]};if(v[6])o.aproximado=true;
   return [(m?m[1]+':':'')+key(b)+'|'+key(n),o]}));
 // Variantes de escritura conocidas en el catálogo.
