@@ -198,7 +198,7 @@ nav::-webkit-scrollbar{display:none}
     <div class="logo-icon">IF</div>
     <div>
       <div class="logo-text">Instinto Fragancias</div>
-      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.12 filtros olfativos</span></div>
+      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.13 inventario real</span></div>
     </div>
   </div>
   <button class="btn-nuevo" onclick="openModal('pedido')">+ Pedido</button>
@@ -301,8 +301,9 @@ nav::-webkit-scrollbar{display:none}
       <option value="">Todas las líneas</option>
       <option>Caballero</option><option>Dama</option><option>Unisex</option><option>Nicho</option>
     </select>
-    <select onchange="filterInvStock(this.value)">
-      <option value="">Todo el inventario</option>
+    <select id="inv-sel-stock" onchange="filterInvStock(this.value)">
+      <option value="inv">En inventario (con stock o en movimiento)</option>
+      <option value="">Todo el catálogo (incluye 0 g)</option>
       <option value="con">Con stock libre</option>
       <option value="sin">Sin stock libre</option>
       <option value="low30">30g o menos</option>
@@ -334,6 +335,7 @@ nav::-webkit-scrollbar{display:none}
   </div>
   </details>
   <div class="smart-hint">El número grande es el stock <b>libre</b>: físico menos lo apartado por pedidos de clientes que aún no se elaboran. “Oportunidad de resurtido” sube las fragancias con demanda, 60 g libres o menos y sin pedido al proveedor.</div>
+  <div id="inv-count" class="card-sub" style="margin-bottom:8px"></div>
   <div id="inv-list"></div>
 </div>
 
@@ -580,9 +582,9 @@ nav::-webkit-scrollbar{display:none}
 
 <div id="toast"></div>
 
-<script src="assets/safe-sync.js?v=3.12"></script>
-<script src="assets/perfiles-olfativos.js?v=3.12"></script>
-<script src="assets/admin-access.js?v=3.12"></script>
+<script src="assets/safe-sync.js?v=3.13"></script>
+<script src="assets/perfiles-olfativos.js?v=3.13"></script>
+<script src="assets/admin-access.js?v=3.13"></script>
 <script>
 // ── DEFAULTS ──────────────────────────────────────────────────────────────
 const CFG_DEF = {gesencia:30,gfijador:5,pfijador:0.35,gferomonas:3.5,pferomonas:2.00,gperfumol:21.5,pperfumol:0.06,envprov:5,atomizador:17.50,sticker:4.00,pventa:250};
@@ -1499,7 +1501,7 @@ function eliminarPed(id){
 }
 
 // ── INVENTARIO ────────────────────────────────────────────────────────────
-let _invLin='', _invTxt='', _invStock='', _invProv='', _invDemand='', _invSort='smart';
+let _invLin='', _invTxt='', _invStock='inv', _invProv='', _invDemand='', _invSort='smart';
 // Filtros por perfil olfativo (familia, día/noche, intensidad). "Noche" incluye las versátiles "Día y noche".
 const _perf={inv:{fam:'',mom:'',int:''},cat:{fam:'',mom:'',int:''}};
 function pasaPerfil(r,f){
@@ -1572,6 +1574,7 @@ function fragStats(r){
   return {rest,fisico,apartado,nApartados,faltante,pedidosHist,usado,provActivo,provComprado,provPendiente,oportunidad};
 }
 function passStockFilter(st,val){
+  if(val==='inv') return st.fisico>0||st.apartado>0||st.provActivo;
   return !val||(val==='con'&&st.rest>0)||(val==='sin'&&st.rest===0)||(val==='low30'&&st.rest<=30)||(val==='less30'&&st.rest<30)||(val==='low60'&&st.rest<=60);
 }
 function passProvFilter(st,val){
@@ -1612,7 +1615,7 @@ function renderFragPills(st){
 }
 function renderInv(){
   _apartadosCache=null;
-  contarFiltros('inv',[_invLin,_invStock,_invProv,_invDemand,_invSort!=='smart'?1:0,_perf.inv.fam,_perf.inv.mom,_perf.inv.int]);
+  contarFiltros('inv',[_invLin,_invStock==='inv'?'':(_invStock||'todo'),_invProv,_invDemand,_invSort!=='smart'?1:0,_perf.inv.fam,_perf.inv.mom,_perf.inv.int]);
   let list=cat.map(r=>({...r,_stats:fragStats(r)}));
 
   list=list.filter(r=>{
@@ -1622,6 +1625,9 @@ function renderInv(){
   });
 
   sortFragList(list,_invSort);
+  const cEl=document.getElementById('inv-count');
+  if(cEl){const ocultas=_invStock==='inv'?cat.filter(r=>{const st=fragStats(r);return !(st.fisico>0||st.apartado>0||st.provActivo);}).length:0;
+    cEl.innerHTML=`${list.length} fragancia${list.length!==1?'s':''}`+(ocultas?` · ${ocultas} sin existencia ocultas <a href="#" onclick="event.preventDefault();_invStock='';document.getElementById('inv-sel-stock').value='';renderInv()">ver todas</a>`:'');}
 
   document.getElementById('inv-list').innerHTML=list.map(r=>{
     const st=r._stats, rest=st.rest;
@@ -2993,7 +2999,7 @@ function buildReporteHTML(conStock){
     <tbody>${rows}</tbody>
   </table>
   <div class="footer">No todo se ve, otras cosas se sienten</div>
-  <div class="app-version-badge">v3.12 filtros olfativos</div>
+  <div class="app-version-badge">v3.13 inventario real</div>
 </body></html>`;
 }
 
