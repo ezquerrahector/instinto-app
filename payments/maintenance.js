@@ -7,6 +7,7 @@
 // 5) Verificación de integridad: pedidos Web en instinto/datos contra la compra autoritativa.
 const {reconcilePayment} = require('./reconcile');
 const {sendPurchaseEmail} = require('./email');
+const {canonicalTrackingStatus, trackingRank, moreAdvanced} = require('./shipping');
 
 const GRACE_MS = 10 * 60000;
 const MAX_ATTEMPTS = 6;
@@ -138,19 +139,30 @@ async function refreshTracking({db, shipping, now = Date.now(), limit = 40, ever
     const s = doc.data().shipment;
     if (s.trackingStatus === 'delivered' || (s.trackingCheckedAt || 0) > now - everyMs) continue;
     try {
-      // 1) Endpoint de rastreo por número; 2) si no trae estatus y la guía es de Skydropx, el estatus del paquete.
-      let t = {};
-      try { t = await shipping.tracking(s.trackingNumber, String(s.carrier || '').trim().toLowerCase().replace(/\s+/g, '_')); } catch (e) { t = {error: e.message}; }
-      if (!t.status && s.id && shipping.getShipment) {
+      // Se consultan las dos fuentes y gana el estatus más avanzado:
+      // 1) endpoint de rastreo por número (estatus general + eventos); 2) estatus del paquete en Skydropx.
+      // Antes un estatus no vacío pero no reconocido (p. ej. «documentado» o texto en español) del endpoint
+      // bloqueaba la consulta del paquete y el pedido se quedaba en «Esperando paquetería» aunque ya se entregó.
+      let t = {}, trackErr = null;
+      try { t = await shipping.tracking(s.trackingNumber, String(s.carrier || '').trim().toLowerCase().replace(/\s+/g, '_')) || {}; } catch (e) { trackErr = e; }
+      let status = canonicalTrackingStatus(t.status);
+      const raw = [t.raw || t.status].filter(Boolean);
+      if (status !== 'delivered' && s.id && shipping.getShipment) {
         const sh = await shipping.getShipment(s.id).catch(() => null);
         const pk = sh?.packages?.find(x => x.trackingNumber === s.trackingNumber) || sh?.packages?.[0];
-        if (pk?.trackingStatus) t = {...t, status: pk.trackingStatus};
+        if (pk?.trackingStatus) { raw.push('pkg:' + pk.trackingStatus); status = moreAdvanced(status, canonicalTrackingStatus(pk.trackingStatus)); }
       }
-      t.status = String(t.status || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
-      if (!t.status) throw Error(t.error || 'tracking_without_status');
-      await doc.ref.update({'shipment.trackingStatus': t.status, 'shipment.trackingDetail': t.description || s.trackingDetail || '',
-        'shipment.trackingCheckedAt': now, 'shipment.trackingError': null, 'shipment.trackingErrors': 0,
-        ...(t.status !== s.trackingStatus ? {'shipment.trackingChangedAt': now} : {})});
+      if (!status && !raw.length) throw trackErr || Error('tracking_without_status');
+      // Nunca retroceder (una fuente atrasada no regresa «En tránsito» a «Guía creada»). Desde un problema
+      // (intento fallido, incidencia) sí se puede volver a «En reparto»/«En tránsito» cuando la paquetería lo resuelve.
+      const prev = canonicalTrackingStatus(s.trackingStatus);
+      const prevIsProblem = trackingRank(prev) === 4;
+      if (!status || (!prevIsProblem && trackingRank(status) < trackingRank(prev))) status = prev || status;
+      const rawText = raw.join(' | ').slice(0, 160);
+      await doc.ref.update({'shipment.trackingStatus': status || s.trackingStatus || 'created', 'shipment.trackingDetail': t.description || s.trackingDetail || '',
+        'shipment.trackingRaw': rawText, 'shipment.trackingCheckedAt': now, 'shipment.trackingError': null, 'shipment.trackingErrors': 0,
+        ...(status && status !== s.trackingStatus ? {'shipment.trackingChangedAt': now} : {})});
+      t.status = status;
       // Correo de seguimiento al cliente (copia a INSTINTO) solo cuando cambia de etapa; uno por etapa.
       const stage = TRACK_STAGE_OF[t.status];
       if (stage && t.status !== s.trackingStatus)

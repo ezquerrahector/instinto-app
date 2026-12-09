@@ -62,3 +62,52 @@ test('actualización manual de una sola compra ignora el intervalo', async () =>
   assert.equal(r.updated, 1);
   assert.equal(db.docs.get('instinto_web_purchases/wabc12345').shipment.trackingStatus, 'delivered');
 });
+
+// ---- Caso real: Folio 28B5CCF5 (Paquetexpress 221259474414) entregado el 8 dic y el panel seguía en «Esperando paquetería». ----
+const {canonicalTrackingStatus, readTracking} = require('../payments/shipping');
+
+test('estatus de paqueterías en español, con acentos o en texto libre se traducen al canónico', () => {
+  for (const [raw, want] of [['Entregado', 'delivered'], ['DELIVERED', 'delivered'], ['Mercancía Entregada A Domicilio, recibió edgar', 'delivered'],
+    ['En tránsito', 'in_transit'], ['En sucursal de destino', 'delivered_to_branch'], ['Entrega a Domicilio', 'last_mile'], ['En reparto', 'last_mile'],
+    ['Mercancía documentada', 'created'], ['Out for delivery', 'last_mile'], ['No entregado: domicilio cerrado', 'delivery_attempt'],
+    ['in-transit', 'in_transit'], ['success', ''], ['', '']])
+    assert.equal(canonicalTrackingStatus(raw), want, raw);
+});
+
+test('lee el evento más avanzado aunque la lista venga del más nuevo al más viejo', () => {
+  const t = readTracking({data: {attributes: {status: 'Mercancía documentada', events: [
+    {description: 'Mercancía Entregada A Domicilio, recibió edgar', occurred_at: '2026-12-08T10:53:00-08:00'},
+    {description: 'En ruta de entrega', occurred_at: '2026-12-08T08:10:00-08:00'},
+    {description: 'Mercancía documentada', occurred_at: '2026-11-30T21:00:00-06:00'}]}}});
+  assert.equal(t.status, 'delivered');
+  assert.match(t.description, /recibió edgar/);
+});
+
+test('un estatus no reconocido del endpoint ya no impide usar el del paquete en Skydropx', async () => {
+  const p = structuredClone(base); p.shipment.trackingNumber = '221259474414';
+  const db = fakeDb({w28b5ccf5: p});
+  const shipping = {tracking: async () => ({status: 'documentado', raw: 'documentado'}),
+    getShipment: async () => ({packages: [{trackingNumber: '221259474414', trackingStatus: 'delivered'}]})};
+  await refreshTracking({db, shipping, now: 1e12});
+  const s = db.docs.get('instinto_web_purchases/w28b5ccf5').shipment;
+  assert.equal(s.trackingStatus, 'delivered');
+  assert.match(s.trackingRaw, /pkg:delivered/);
+  assert.ok(db.created.includes('instinto_web_outbox/track_w28b5ccf5_delivered'));
+});
+
+test('una fuente atrasada no regresa el estatus ni reenvía correos', async () => {
+  const p = structuredClone(base); p.shipment.trackingStatus = 'in_transit';
+  const db = fakeDb({wabc12345: p});
+  const shipping = {tracking: async () => ({status: 'created'}), getShipment: async () => ({packages: [{trackingNumber: '221255606694', trackingStatus: 'created'}]})};
+  await refreshTracking({db, shipping, now: 1e12});
+  assert.equal(db.docs.get('instinto_web_purchases/wabc12345').shipment.trackingStatus, 'in_transit');
+  assert.equal(db.created.length, 0);
+});
+
+test('después de un intento fallido puede volver a «En reparto»', async () => {
+  const p = structuredClone(base); p.shipment.trackingStatus = 'delivery_attempt';
+  const db = fakeDb({wabc12345: p});
+  await refreshTracking({db, shipping: {tracking: async () => ({status: 'Out for delivery'})}, now: 1e12});
+  assert.equal(db.docs.get('instinto_web_purchases/wabc12345').shipment.trackingStatus, 'last_mile');
+  assert.ok(db.created.includes('instinto_web_outbox/track_wabc12345_out'));
+});
