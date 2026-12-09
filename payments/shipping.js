@@ -54,6 +54,66 @@ function normalizeQuote(data,expectedId) {
     });
   return {id:data.id,status:'completed',rates};
 }
+// ---- Rastreo: estatus canónico ----
+// Skydropx reenvía el estatus de cada paquetería tal cual (inglés, español, con acentos, o solo en el texto
+// del evento, p. ej. Paquetexpress «Mercancía Entregada A Domicilio, recibió …»). Todo se traduce a un
+// conjunto cerrado; lo que no se reconoce devuelve '' (no se adivina) y el estatus crudo queda para diagnóstico.
+const TRACK_RANK={created:0,picked_up:1,in_transit:2,delivered_to_branch:3,last_mile:3,delivery_attempt:4,
+  exception:4,retained:4,in_return:4,destroyed:4,canceled:4,delivered:5};
+const TRACK_SYNONYMS={
+  created:['created','label_created','documented','documentado','mercancia_documentada','guia_generada','generated','pending','pendiente','awaiting_pickup','pre_transit','information_received'],
+  picked_up:['picked_up','collected','recolectado','recolectada','recoleccion','pickup','picked'],
+  in_transit:['in_transit','on_transit','transit','en_transito','shipped','enviado','departed','arrived_at_hub'],
+  delivered_to_branch:['delivered_to_branch','at_branch','ready_for_pickup','en_sucursal','en_sucursal_de_destino','en_sucursal_destino','ocurre','listo_para_recoger'],
+  last_mile:['last_mile','out_for_delivery','on_delivery','en_reparto','en_ruta_de_entrega','entrega_a_domicilio','en_entrega','con_mensajero'],
+  delivery_attempt:['delivery_attempt','failed_attempt','attempt_fail','intento_de_entrega','no_entregado','not_delivered','undelivered','visita_sin_entrega'],
+  exception:['exception','incidence','incidencia','siniestro','lost','extraviado','damaged','danado'],
+  retained:['retained','retenido','on_hold','held'],
+  in_return:['in_return','returned','return','returning','return_to_sender','en_devolucion','devuelto','devolucion'],
+  destroyed:['destroyed','destruido'],
+  canceled:['canceled','cancelled','cancelado','cancelada'],
+  delivered:['delivered','entregado','entregada','delivery_completed','mercancia_entregada','entregado_a_domicilio','mercancia_entregada_a_domicilio'],
+};
+const TRACK_LOOKUP=new Map(Object.entries(TRACK_SYNONYMS).flatMap(([k,v])=>v.map(x=>[x,k])));
+const slug=v=>typeof v==='string'?v.normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,80):'';
+function canonicalTrackingStatus(value) {
+  const k=slug(value);if(!k)return '';
+  if(TRACK_LOOKUP.has(k))return TRACK_LOOKUP.get(k);
+  // Texto libre del evento: negaciones/intentos primero, luego entregado, luego el resto.
+  if(/(^|_)(no|sin)_(fue_)?entreg|not_deliver|undeliver|intento/.test(k))return 'delivery_attempt';
+  if(/devoluc|devuelt|return/.test(k))return 'in_return';
+  if(/entregad|(^|_)delivered($|_)/.test(k))return 'delivered';
+  if(/reparto|ruta_de_entrega|out_for_deliver|entrega_a_domicilio/.test(k))return 'last_mile';
+  if(/sucursal|ocurre|ready_for_pickup/.test(k))return 'delivered_to_branch';
+  if(/transit|traslado|en_ruta/.test(k))return 'in_transit';
+  if(/recolect|picked_up|collected/.test(k))return 'picked_up';
+  if(/documentad|label_created/.test(k))return 'created';
+  return '';
+}
+// El más avanzado gana; entregado siempre gana.
+const trackingRank=s=>s in TRACK_RANK?TRACK_RANK[s]:-1;
+const moreAdvanced=(a,b)=>trackingRank(b)>trackingRank(a)?b:a;
+function readTracking(out) {
+  const text=(v,n=120)=>typeof v==='string'?v.trim().slice(0,n):'';
+  // Respuesta tolerante: objeto o lista, envuelta en data/attributes o no.
+  const d=Array.isArray(out?.data)?out.data[0]:out?.data;
+  const a=d?.attributes||(d&&typeof d==='object'?d:null)||out?.attributes||out||{};
+  const ev=[a.events,a.tracking_events,a.history,a.checkpoints,a.tracking_history,out?.events].find(Array.isArray)||[];
+  // El orden de los eventos varía por paquetería: se ordenan por fecha si la traen; si no, se respeta el orden.
+  const when=e=>Date.parse(e?.occurred_at||e?.date||e?.datetime||e?.updated_at||e?.created_at||'');
+  const dated=ev.every(e=>Number.isFinite(when(e)));
+  const events=dated?[...ev].sort((x,y)=>when(x)-when(y)):ev;
+  const evStatus=e=>canonicalTrackingStatus(e?.status||e?.tracking_status||e?.code)||canonicalTrackingStatus(e?.description||e?.status_description||e?.message||e?.event);
+  // Estatus = el más avanzado entre el general y todos los eventos (el orden de la lista ya no importa).
+  let status=canonicalTrackingStatus(a.tracking_status)||canonicalTrackingStatus(a.status);
+  for(const e of events)status=moreAdvanced(status,evStatus(e));
+  const newest=events.length?(dated?events[events.length-1]:(evStatus(events[0])===status?events[0]:events[events.length-1])):{};
+  const pick=events.find(e=>evStatus(e)===status&&(e.description||e.status_description))||newest;
+  return {status,
+    raw:text(String(a.tracking_status||a.status||newest?.status||newest?.description||''),80),
+    description:text(a.description||pick.description||pick.status_description||pick.message||'',300),
+    location:text(a.location||pick.location||'',120),date:text(a.date||pick.occurred_at||pick.date||pick.updated_at||'',40)};
+}
 function createShippingClient({credentials,fetchImpl=fetch,now=Date.now}) {
   let cached=null,refresh=null;
   async function request(path,options) {
@@ -95,7 +155,7 @@ function createShippingClient({credentials,fetchImpl=fetch,now=Date.now}) {
     if(!d||typeof d.id!=='string'||!ID.test(d.id))throw Error('invalid_provider_response');
     const pkgs=(Array.isArray(body.included)?body.included:[]).filter(x=>x?.type==='package').map(x=>({
       id:String(x.id),trackingNumber:text(x.attributes?.tracking_number,80)||null,labelUrl:text(x.attributes?.label_url,600)||null,
-      trackingStatus:normStatus(x.attributes?.tracking_status)||null,trackingUrl:text(x.attributes?.tracking_url_provider,600)||null}));
+      trackingStatus:canonicalTrackingStatus(x.attributes?.tracking_status)||normStatus(x.attributes?.tracking_status)||null,trackingUrl:text(x.attributes?.tracking_url_provider,600)||null}));
     return {id:d.id,workflowStatus:text(a?.workflow_status,60),paymentStatus:text(a?.payment_status,60),
       carrier:text(a?.carrier_name,60),masterTrackingNumber:text(a?.master_tracking_number,80)||null,
       totalCents:cents(a?.total),errorCode:text(a?.error_code,80)||null,errorMessage:text(a?.error_message,300)||null,packages:pkgs};
@@ -157,14 +217,7 @@ function createShippingClient({credentials,fetchImpl=fetch,now=Date.now}) {
     async tracking(trackingNumber,carrier) {
       if(!/^[A-Za-z0-9-]{4,60}$/.test(String(trackingNumber))||!/^[a-z0-9_-]{2,40}$/i.test(String(carrier)))throw Error('invalid_tracking');
       const out=await authorized('/api/v1/shipments/tracking?tracking_number='+encodeURIComponent(trackingNumber)+'&carrier_name='+encodeURIComponent(carrier),{method:'GET'});
-      // Respuesta tolerante: objeto o lista, estatus en status/tracking_status y último evento como respaldo.
-      const d=Array.isArray(out?.data)?out.data[0]:out?.data;
-      const a=d?.attributes||out?.attributes||out||{};
-      const ev=[a.events,a.tracking_events,a.history,a.checkpoints].find(Array.isArray)||[];
-      const last=ev.length?ev[ev.length-1]:{};
-      return {status:normStatus(a.status||a.tracking_status||last.status||last.tracking_status),
-        description:text(a.description||last.description||last.status_description,300),
-        location:text(a.location||last.location,120),date:text(a.date||last.date||last.updated_at,40)};
+      return readTracking(out);
     },
     async schedulePickup({shipmentIds,packages,totalWeightKg,from,to}) {
       const out=await authorized('/api/v2/pickups',{method:'POST',body:JSON.stringify({pickup:{shipment_ids:shipmentIds,
@@ -182,4 +235,4 @@ function createShippingClient({credentials,fetchImpl=fetch,now=Date.now}) {
     }
   };
 }
-module.exports={quotePayload,normalizeQuote,createShippingClient,cents};
+module.exports={quotePayload,normalizeQuote,createShippingClient,cents,canonicalTrackingStatus,trackingRank,moreAdvanced,readTracking,TRACK_RANK};

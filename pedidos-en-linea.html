@@ -274,6 +274,7 @@ function card(p){
      primary=h('button',{class:'btn gold',type:'button',onclick:e=>pickupDialog(p,e.target)},'Programar recolección')}}
  else if(st==='camino')hint=`${TRACK[s?.trackingStatus]||s?.trackingStatus||'En tránsito'}${s?.trackingDetail?' · '+s.trackingDetail:''}`;
  if(s?.state==='label_ready'&&s?.trackingError&&(s.trackingErrors||0)>=2)hint=(hint?hint+' ':'')+`⚠ No se ha podido consultar el rastreo (${s.trackingError}). Usa «Actualizar rastreo» o revisa en la paquetería.`;
+ if(st==='recolectar'&&s?.trackingRaw)hint=(hint||'')+` · Paquetería reporta: ${s.trackingRaw}`;
  if(s?.trackingCheckedAt&&s?.state==='label_ready')hint=(hint||'')+` · Rastreo consultado ${new Date(s.trackingCheckedAt).toLocaleString('es-MX',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}`;
  else if(st==='entregado')hint='Entregado al cliente.';
  else if(st==='atencion')hint=p.reviewReason?`Revisar: ${why(p.reviewReason)}. Si necesitas ayuda, no generes guía todavía.`:(TRACK[s?.trackingStatus]||'Revisa este pedido.');
