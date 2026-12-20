@@ -198,7 +198,7 @@ nav::-webkit-scrollbar{display:none}
     <div class="logo-icon">IF</div>
     <div>
       <div class="logo-text">Instinto Fragancias</div>
-      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.16 stock en correo</span></div>
+      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.17 notas en pedidos</span></div>
     </div>
   </div>
   <button class="btn-nuevo" onclick="openModal('pedido')">+ Pedido</button>
@@ -655,6 +655,27 @@ function htmlPerfil(r, compacto){
   if(compacto) return chips;
   const fila=(t,v)=>v?`<div><b>${t}:</b> ${escH(v)}</div>`:'';
   return chips+((r.notasSalida||r.notasCorazon||r.notasFondo)?`<details class="olf-notas"><summary>Notas olfativas</summary>${fila('Salida',r.notasSalida)}${fila('Corazón',r.notasCorazon)}${fila('Fondo',r.notasFondo)}</details>`:'');
+}
+// Ficha de la fragancia dentro de la tarjeta del pedido: perfil olfativo del Catálogo + receta de elaboración.
+function htmlFichaPedido(p){
+  const r=cat.find(x=>x.id===p.codigo);
+  if(!r) return '';
+  const g=v=>{const n=parseFloat(v);return isFinite(n)&&n>0?(Math.round(n*10)/10)+' g':'';};
+  const chips=[...String(r.familia||'').split(',').map(x=>x.trim()).filter(Boolean).map(f=>`<span class="olf-chip">${escH(f)}</span>`),
+    r.intensidad?`<span class="olf-chip soft">${escH(r.intensidad)}</span>`:'',
+    r.momento?`<span class="olf-chip soft">${escH(r.momento)}</span>`:'',
+    r.perfilAproximado?'<span class="olf-chip soft" title="Familia aproximada. Edita la fragancia en Catálogo para confirmarla.">Por revisar</span>':''].join('');
+  const fila=(t,v)=>v?`<div><b>${t}:</b> ${escH(v)}</div>`:'';
+  const notas=(r.notasSalida||r.notasCorazon||r.notasFondo)
+    ?`${fila('Salida',r.notasSalida)}${fila('Corazón',r.notasCorazon)}${fila('Fondo',r.notasFondo)}`
+    :'<div style="color:var(--text3)">Sin notas olfativas en el Catálogo</div>';
+  const ingr=[[g(cfg.gesencia),'esencia'],[g(cfg.gfijador),'fijador'],[g(cfg.gferomonas),'feromonas'],[g(cfg.gperfumol),'perfumol']]
+    .filter(([c])=>c).map(([c,t])=>`${c} ${t}`).join(' · ');
+  return `<div class="ped-ficha" style="margin-top:8px;font-size:11.5px;color:var(--text2);border-top:1px solid var(--border);padding-top:6px;line-height:1.5">
+    ${chips?`<div class="olf-chips" style="margin:0 0 4px">${chips}</div>`:''}
+    ${notas}
+    ${ingr?`<div style="margin-top:3px"><b>Ingredientes (60 ml):</b> ${ingr}</div>`:''}
+  </div>`;
 }
 function lineaDesdeId(id){
   const p=id.toUpperCase();
@@ -1243,6 +1264,7 @@ function renderPedidos(){
         <button class="btn btn-sm" style="background:#3a3a2a;color:var(--gold);border-color:var(--gold);font-size:11px" onclick="generarEtiqueta(${p.id})" title="Etiqueta trasera">Detrás</button>
         <button class="btn btn-sm btn-danger" onclick="eliminarPed(${p.id})">✕</button>
       </div>
+      ${htmlFichaPedido(p)}
       ${p.notas?`<div style="margin-top:8px;font-size:11px;color:var(--text2);border-top:1px solid var(--border);padding-top:8px">${p.notas}</div>`:''}
     </div>`;
   }).join('');
@@ -3018,7 +3040,7 @@ function buildReporteHTML(conStock){
     <tbody>${rows}</tbody>
   </table>
   <div class="footer">No todo se ve, otras cosas se sienten</div>
-  <div class="app-version-badge">v3.16 stock en correo</div>
+  <div class="app-version-badge">v3.17 notas en pedidos</div>
 </body></html>`;
 }
 
