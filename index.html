@@ -198,7 +198,7 @@ nav::-webkit-scrollbar{display:none}
     <div class="logo-icon">IF</div>
     <div>
       <div class="logo-text">Instinto Fragancias</div>
-      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.15 notas faltantes</span></div>
+      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.16 stock en correo</span></div>
     </div>
   </div>
   <button class="btn-nuevo" onclick="openModal('pedido')">+ Pedido</button>
@@ -3018,7 +3018,7 @@ function buildReporteHTML(conStock){
     <tbody>${rows}</tbody>
   </table>
   <div class="footer">No todo se ve, otras cosas se sienten</div>
-  <div class="app-version-badge">v3.15 notas faltantes</div>
+  <div class="app-version-badge">v3.16 stock en correo</div>
 </body></html>`;
 }
 
@@ -3112,12 +3112,14 @@ async function enviarNotificacion(tipo, p){
     const fragCat = cat.find(x=>x.id===p.codigo);
     let stockInfo = 'No registrado en catálogo';
     if(fragCat){
-      const consumo = {};
-      peds.filter(x=>x.estatus==='Elaborado'||x.estatus==='Entregado'||x.estatus==='Cobrado'||x.estatus==='Entregado/Cobrado').forEach(x=>{consumo[x.codigo]=(consumo[x.codigo]||0)+1;});
-      const ini = parseFloat(fragCat.stockGramos)||0;
-      const usado = (consumo[p.codigo]||0)*cfg.gesencia;
-      const rest = Math.max(0, ini-usado);
-      if(rest >= cfg.gesencia) stockInfo = `✅ Hay stock disponible (${rest}g)`;
+      // stockGramos ya es el stock real disponible ahora (se descuenta al elaborar),
+      // así que NO se le resta otra vez el histórico de pedidos elaborados/entregados.
+      // Se usa el mismo cálculo que la etiqueta «Stock OK / Sin stock» de la lista de pedidos.
+      const rest = Math.max(0, parseFloat(fragCat.stockGramos)||0);
+      const estado = calcularStockPedidos()[p.id];
+      if(estado === 'ok') stockInfo = `✅ Hay stock disponible (${rest}g)`;
+      else if(estado === 'sin' && rest > 0) stockInfo = `⚠️ Stock insuficiente (${rest}g, apartado por pedidos anteriores)`;
+      else if(rest >= cfg.gesencia) stockInfo = `✅ Hay stock disponible (${rest}g)`;
       else if(rest > 0) stockInfo = `⚠️ Stock bajo (${rest}g — menos de 1 perfume)`;
       else stockInfo = `❌ Sin stock (0g)`;
     }
