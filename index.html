@@ -198,7 +198,7 @@ nav::-webkit-scrollbar{display:none}
     <div class="logo-icon">IF</div>
     <div>
       <div class="logo-text">Instinto Fragancias</div>
-      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.17 notas en pedidos</span></div>
+      <div class="logo-sub">Sistema de pedidos <span style="opacity:.4;font-size:9px;margin-left:4px">v3.18 notas en etiqueta</span></div>
     </div>
   </div>
   <button class="btn-nuevo" onclick="openModal('pedido')">+ Pedido</button>
@@ -3040,7 +3040,7 @@ function buildReporteHTML(conStock){
     <tbody>${rows}</tbody>
   </table>
   <div class="footer">No todo se ve, otras cosas se sienten</div>
-  <div class="app-version-badge">v3.17 notas en pedidos</div>
+  <div class="app-version-badge">v3.18 notas en etiqueta</div>
 </body></html>`;
 }
 
@@ -3844,6 +3844,37 @@ function descargarEtiquetaFrontal(){
 */
 function generarEtiqueta(id){ abrirModalEtiqueta(id,'detras'); }
 
+// Notas del Catálogo para la etiqueta: solo los grupos que tienen texto.
+function notasEtiqueta(p){
+  const r=cat.find(x=>x.id===p.codigo);
+  if(!r) return [];
+  return [['SALIDA',r.notasSalida],['CORAZÓN',r.notasCorazon],['FONDO',r.notasFondo]]
+    .map(([t,v])=>[t,String(v||'').replace(/\s+/g,' ').trim()])
+    .filter(([,v])=>v);
+}
+
+// Acomoda las notas en el alto disponible: baja la letra de 17 a 12px (mínimo legible en
+// impresión térmica) y, si aún no caben, quita las últimas notas del grupo más largo.
+function acomodarNotas(ctx, notas, maxW, maxH){
+  const grupos=notas.map(([t,v])=>[t,v]);
+  const medir=sz=>{
+    ctx.font=`700 ${sz}px Arial, sans-serif`;
+    const bloques=grupos.map(([t,v])=>wrapTextCanvas(ctx,`${t}: ${v}`,maxW));
+    const lineH=sz+3, gap=5;
+    const alto=bloques.reduce((n,b)=>n+b.length*lineH,0)+gap*(bloques.length-1);
+    return {sz,bloques,lineH,gap,alto};
+  };
+  for(let sz=17;sz>=12;sz--){ const m=medir(sz); if(m.alto<=maxH) return m; }
+  let m=medir(12);
+  while(m.alto>maxH){
+    const g=grupos.filter(x=>x[1].includes(',')).sort((a,b)=>b[1].length-a[1].length)[0];
+    if(!g) break;
+    g[1]=g[1].slice(0,g[1].lastIndexOf(',')).trim();
+    m=medir(12);
+  }
+  return m;
+}
+
 function dibujarDetras(canvas, p){
   const {ctx,W,H,cx} = setupLabelCanvas(canvas);
   const nombreCompleto = labelNombre(p);
@@ -3860,11 +3891,17 @@ function dibujarDetras(canvas, p){
   const usableW=W-16;
 
   // ── DISTRIBUCIÓN ARMÓNICA REVERSO (H=590) ──
-  drawBrand(ctx,cx,108,usableW,48);
+  // Con notas en el Catálogo se compactan QR y código de barras para darles espacio;
+  // sin notas la etiqueta queda como siempre.
+  const notas=notasEtiqueta(p);
+  const L=notas.length
+    ?{marca:88,qr:104,qrY:104,insp:232,nombre:255,producido:436,bcY:448,bcH:52,pedidos:519,tel:545}
+    :{marca:108,qr:130,qrY:130,insp:300,nombre:328,producido:362,bcY:384,bcH:88,pedidos:498,tel:532};
+  drawBrand(ctx,cx,L.marca,usableW,48);
 
-  const qrSize=130;
+  const qrSize=L.qr;
   const qrX=cx-qrSize/2;
-  const qrY=130;
+  const qrY=L.qrY;
 
   const qrDiv=document.createElement('div');
   qrDiv.style.cssText='position:fixed;left:-9999px;top:-9999px;width:396px;height:396px;background:#fff;';
@@ -3894,7 +3931,7 @@ function dibujarDetras(canvas, p){
   setTimeout(()=>tryDrawQR(0),60);
 
   // Inspiración + nombre con mayor fuerza óptica
-  drawTextSharp(ctx,'INSPIRACIÓN:',cx,300,{
+  drawTextSharp(ctx,'INSPIRACIÓN:',cx,L.insp,{
     font:'600 15px Cinzel, Georgia, "Times New Roman", serif',
     tracking:1.0,
     stroke:.9,
@@ -3909,23 +3946,37 @@ function dibujarDetras(canvas, p){
     lines=wrapTextCanvas(ctx,nombreCompleto,usableW);
   }
   const lineH=fSz+7;
-  const firstY=328 - ((lines.length-1)*lineH/2);
+  // Con notas el nombre crece hacia abajo para no encimarse con INSPIRACIÓN.
+  const firstY=notas.length ? L.nombre : L.nombre - ((lines.length-1)*lineH/2);
   drawCenteredLinesSharp(ctx,lines,cx,firstY,lineH,{
     font:`600 ${fSz}px Georgia, "Times New Roman", serif`,
     stroke:.30,
     color:'#000'
   });
 
-  drawTextSharp(ctx,producido,cx,362,{
+  if(notas.length){
+    const top=firstY+(lines.length-1)*lineH+12, bottom=L.producido-20;
+    const m=acomodarNotas(ctx,notas,usableW-8,bottom-top);
+    let y=top+(bottom-top-m.alto)/2+m.sz-1;
+    m.bloques.forEach(b=>{
+      b.forEach(ln=>{
+        drawTextSharp(ctx,ln,cx,y,{font:`700 ${m.sz}px Arial, sans-serif`,stroke:.3,color:'#000'});
+        y+=m.lineH;
+      });
+      y+=m.gap;
+    });
+  }
+
+  drawTextSharp(ctx,producido,cx,L.producido,{
     font:'600 13px Arial, sans-serif',
     stroke:.7,
     color:'#000'
   });
 
   const bcW=Math.round(usableW*.98);
-  const bcH=88;
+  const bcH=L.bcH;
   const bcX=(W-bcW)/2;
-  const bcY=384;
+  const bcY=L.bcY;
 
   const svgEl=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svgEl.style.cssText='position:absolute;left:-9999px;top:-9999px;';
@@ -3943,13 +3994,13 @@ function dibujarDetras(canvas, p){
       URL.revokeObjectURL(url); svgEl.remove();
 
       // Teléfono MUY legible: ya no va tan abajo ni tan pequeño.
-      drawTextSharp(ctx,'PEDIDOS',cx,498,{
+      drawTextSharp(ctx,'PEDIDOS',cx,L.pedidos,{
         font:'700 13px Arial, sans-serif',
         tracking:1.1,
         stroke:.16,
         color:'#000'
       });
-      drawTextSharp(ctx,tel,cx,532,{
+      drawTextSharp(ctx,tel,cx,L.tel,{
         font:'800 22px Arial, sans-serif',
         tracking:1.0,
         stroke:.22,
@@ -3959,8 +4010,8 @@ function dibujarDetras(canvas, p){
     img.src=url;
   }catch(e){
     svgEl.remove();
-    drawTextSharp(ctx,'PEDIDOS',cx,498,{font:'700 13px Arial, sans-serif',tracking:1.1,stroke:.16,color:'#000'});
-    drawTextSharp(ctx,tel,cx,532,{font:'800 22px Arial, sans-serif',tracking:1.0,stroke:.22,color:'#000'});
+    drawTextSharp(ctx,'PEDIDOS',cx,L.pedidos,{font:'700 13px Arial, sans-serif',tracking:1.1,stroke:.16,color:'#000'});
+    drawTextSharp(ctx,tel,cx,L.tel,{font:'800 22px Arial, sans-serif',tracking:1.0,stroke:.22,color:'#000'});
   }
 }
 
