@@ -7,8 +7,8 @@ window.INSTINTO_API_BASE = 'https://us-central1-instinto-fragancias.cloudfunctio
 // servidor con el cupón del panel (Cupones y regalos): créalo ANTES de subir este archivo.
 // Para apagarla: borra este bloque o pon window.INSTINTO_PROMO = null.
 window.INSTINTO_PROMO = {
-  code: 'NAVIDAD15',
-  text: '🎄 15% EN TODAS LAS FRAGANCIAS · HASTA EL 6 DE ENERO',
-  from: '2026-12-08',
+  code: 'REYES15',
+  text: '✨ AÑO NUEVO Y REYES · 15% EN TODAS LAS FRAGANCIAS · HASTA EL 6 DE ENERO',
+  from: '2026-12-26',
   until: '2027-01-06'
 };
