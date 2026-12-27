@@ -139,7 +139,7 @@ Todos a las 12:00 (CDMX), en Facebook e Instagram.
 
 ## 1-ano-nuevo-y-reyes.mp4 · 4 de enero de 2027
 ¿Ya elegiste qué aroma vas a estrenar este año? Cada fragancia Instinto se prepara a mano, cuando tú la pides. Hasta el 6 de enero, el frasco de 60 ml baja de $310 a $263.50, más envío, con el código REYES15.
-Pídelo en https://instintofragancias.com/?cupon=REYES15
+Pídelo con el código REYES15. Enlace en el perfil.
 #InstintoFragancias #DíaDeReyes #Perfumes
 
 ## 2-asi-se-prepara-tu-pedido.mp4 · 11 de enero de 2027
